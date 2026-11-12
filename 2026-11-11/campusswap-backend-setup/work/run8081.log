@@ -1,0 +1,77 @@
+﻿
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v3.3.5)
+
+2026-11-12T20:48:27.723+08:00  INFO 17236 --- [campusswap] [           main] com.campusswap.CampusSwapApplication     : Starting CampusSwapApplication v1.0.0-SNAPSHOT using Java 17.0.21.0.3 with PID 17236 (D:\JAVA\JAVA-code\CampusSwap\target\campusswap-1.0.0-SNAPSHOT.jar started by ASUS in D:\JAVA\JAVA-code\CampusSwap)
+2026-11-12T20:48:27.725+08:00 DEBUG 17236 --- [campusswap] [           main] com.campusswap.CampusSwapApplication     : Running with Spring Boot v3.3.5, Spring v6.1.14
+2026-11-12T20:48:27.727+08:00  INFO 17236 --- [campusswap] [           main] com.campusswap.CampusSwapApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-11-12T20:48:29.658+08:00  INFO 17236 --- [campusswap] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Multiple Spring Data modules found, entering strict repository configuration mode
+2026-11-12T20:48:29.664+08:00  INFO 17236 --- [campusswap] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+2026-11-12T20:48:29.713+08:00  INFO 17236 --- [campusswap] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 25 ms. Found 0 Redis repository interfaces.
+2026-11-12T20:48:31.766+08:00  INFO 17236 --- [campusswap] [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 8081 (http)
+2026-11-12T20:48:31.795+08:00  INFO 17236 --- [campusswap] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-11-12T20:48:31.795+08:00  INFO 17236 --- [campusswap] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/10.1.31]
+2026-11-12T20:48:31.904+08:00  INFO 17236 --- [campusswap] [           main] o.a.c.c.C.[.[localhost].[/api/v1]        : Initializing Spring embedded WebApplicationContext
+2026-11-12T20:48:31.908+08:00  INFO 17236 --- [campusswap] [           main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 4060 ms
+Logging initialized using 'class org.apache.ibatis.logging.stdout.StdOutImpl' adapter.
+Get /192.168.40.1 network interface 
+Get network interface info: name:eth6 (VMware Virtual Ethernet Adapter for VMnet1)
+Initialization Sequence datacenterId:4 workerId:27
+2026-11-12T20:48:35.257+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.AdminLogController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.CategoryController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.ConversationController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.EmailVerificationController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.FavoriteController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.ItemController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.ItemImageController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.MessageController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.NotificationController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.ReportController:
+	
+2026-11-12T20:48:35.258+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.ReviewController:
+	
+2026-11-12T20:48:35.259+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.SensitiveWordController:
+	
+2026-11-12T20:48:35.259+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.TradeOrderController:
+	
+2026-11-12T20:48:35.277+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	c.c.c.UserController:
+	{POST [/auth/register]}: register(UserRegisterDTO)
+	{POST [/auth/logout]}: logout()
+	{POST [/auth/login]}: login(UserLoginDTO)
+2026-11-12T20:48:35.290+08:00 TRACE 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 
+	o.s.b.a.w.s.e.BasicErrorController:
+	{ [/error]}: error(HttpServletRequest)
+	{ [/error], produces [text/html]}: errorHtml(HttpServletRequest,HttpServletResponse)
+2026-11-12T20:48:35.297+08:00 DEBUG 17236 --- [campusswap] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : 5 mappings in 'requestMappingHandlerMapping'
+2026-11-12T20:48:36.214+08:00  INFO 17236 --- [campusswap] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+2026-11-12T20:48:36.338+08:00  INFO 17236 --- [campusswap] [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8081 (http) with context path '/api/v1'
+2026-11-12T20:48:36.355+08:00  INFO 17236 --- [campusswap] [           main] com.campusswap.CampusSwapApplication     : Started CampusSwapApplication in 9.287 seconds (process running for 9.949)

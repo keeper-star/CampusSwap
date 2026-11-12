@@ -1,0 +1,6 @@
+2026/11/12 16:43:57 [error] 31780#25292: *1 CreateFile() "D:\JAVA\JAVA-code\CampusSwap\resources/2026-11-11/campusswap-frontend/outputs/index.html" failed (3: The system cannot find the path specified), client: 127.0.0.1, server: localhost, request: "GET / HTTP/1.1", host: "localhost:8082"
+2026/11/12 16:44:16 [notice] 18352#11324: signal process started
+2026/11/12 16:44:16 [error] 18352#11324: OpenEvent("Global\ngx_stop_20200") failed (2: The system cannot find the file specified)
+2026/11/12 16:47:53 [notice] 12816#21820: signal process started
+2026/11/12 16:53:20 [error] 23328#28024: *4 connect() failed (10061: No connection could be made because the target machine actively refused it) while connecting to upstream, client: 127.0.0.1, server: localhost, request: "GET /api/v1/categories HTTP/1.1", upstream: "http://127.0.0.1:8080/api/v1/categories", host: "localhost:8082", referrer: "http://localhost:8082/"
+2026/11/12 20:43:42 [error] 23328#28024: *27 connect() failed (10061: No connection could be made because the target machine actively refused it) while connecting to upstream, client: 127.0.0.1, server: localhost, request: "GET /api/v1/categories HTTP/1.1", upstream: "http://127.0.0.1:8080/api/v1/categories", host: "localhost:8082", referrer: "http://localhost:8082/"

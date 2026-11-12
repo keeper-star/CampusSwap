@@ -1,0 +1,678 @@
+﻿{
+    "ApiResponse":  {
+                        "type":  "object",
+                        "required":  [
+                                         "code",
+                                         "message"
+                                     ],
+                        "properties":  {
+                                           "code":  {
+                                                        "type":  "integer",
+                                                        "description":  "0 表示成功，其他见错误码表",
+                                                        "example":  0
+                                                    },
+                                           "message":  {
+                                                           "type":  "string",
+                                                           "example":  "ok"
+                                                       },
+                                           "data":  {
+                                                        "nullable":  true,
+                                                        "description":  "业务数据，可能为对象、数组或 null"
+                                                    }
+                                       }
+                    },
+    "RegisterRequest":  {
+                            "type":  "object",
+                            "required":  [
+                                             "username",
+                                             "nickname",
+                                             "phone",
+                                             "password"
+                                         ],
+                            "properties":  {
+                                               "username":  {
+                                                                "type":  "string",
+                                                                "minLength":  4,
+                                                                "maxLength":  20,
+                                                                "description":  "用户名，唯一",
+                                                                "example":  "2023030101"
+                                                            },
+                                               "nickname":  {
+                                                                "type":  "string",
+                                                                "minLength":  2,
+                                                                "maxLength":  20,
+                                                                "example":  "小鹿"
+                                                            },
+                                               "phone":  {
+                                                             "type":  "string",
+                                                             "pattern":  "^1[3-9]\\d{9}$",
+                                                             "description":  "手机号，唯一",
+                                                             "example":  "13800138000"
+                                                         },
+                                               "password":  {
+                                                                "type":  "string",
+                                                                "minLength":  8,
+                                                                "maxLength":  32,
+                                                                "example":  "Passw0rd!"
+                                                            },
+                                               "campus":  {
+                                                              "type":  "string",
+                                                              "maxLength":  50,
+                                                              "example":  "浙江大学紫金港校区"
+                                                          }
+                                           }
+                        },
+    "LoginRequest":  {
+                         "type":  "object",
+                         "required":  [
+                                          "account",
+                                          "password"
+                                      ],
+                         "properties":  {
+                                            "account":  {
+                                                            "type":  "string",
+                                                            "description":  "用户名或手机号",
+                                                            "example":  "13800138000"
+                                                        },
+                                            "password":  {
+                                                             "type":  "string",
+                                                             "example":  "Passw0rd!"
+                                                         }
+                                        }
+                     },
+    "AuthResult":  {
+                       "type":  "object",
+                       "required":  [
+                                        "accessToken",
+                                        "tokenType",
+                                        "expiresIn",
+                                        "user"
+                                    ],
+                       "properties":  {
+                                          "accessToken":  {
+                                                              "type":  "string",
+                                                              "example":  "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMDAxIn0.sig"
+                                                          },
+                                          "tokenType":  {
+                                                            "type":  "string",
+                                                            "example":  "Bearer"
+                                                        },
+                                          "expiresIn":  {
+                                                            "type":  "integer",
+                                                            "description":  "有效期（秒）",
+                                                            "example":  604800
+                                                        },
+                                          "user":  {
+                                                       "$ref":  "#/components/schemas/UserVO"
+                                                   }
+                                      }
+                   },
+    "UserVO":  {
+                   "type":  "object",
+                   "properties":  {
+                                      "id":  {
+                                                 "type":  "string",
+                                                 "example":  "1001"
+                                             },
+                                      "username":  {
+                                                       "type":  "string",
+                                                       "example":  "2023030101"
+                                                   },
+                                      "nickname":  {
+                                                       "type":  "string",
+                                                       "example":  "小鹿"
+                                                   },
+                                      "avatar":  {
+                                                     "type":  "string",
+                                                     "nullable":  true,
+                                                     "example":  "http://localhost:8080/imgs/avatars/2026/11/08/uuid.jpg"
+                                                 },
+                                      "phone":  {
+                                                    "type":  "string",
+                                                    "description":  "仅本人可见，脱敏返回",
+                                                    "example":  "138****8000"
+                                                },
+                                      "campus":  {
+                                                     "type":  "string",
+                                                     "nullable":  true,
+                                                     "example":  "浙江大学紫金港校区"
+                                                 },
+                                      "bio":  {
+                                                  "type":  "string",
+                                                  "nullable":  true,
+                                                  "example":  "出闲置回血，诚信交易"
+                                              },
+                                      "creditScore":  {
+                                                          "type":  "integer",
+                                                          "description":  "信用分，初始 100",
+                                                          "example":  100
+                                                      },
+                                      "createdAt":  {
+                                                        "type":  "string",
+                                                        "format":  "date-time",
+                                                        "example":  "2026-09-01T09:00:00"
+                                                    }
+                                  }
+               },
+    "UserProfileVO":  {
+                          "type":  "object",
+                          "properties":  {
+                                             "id":  {
+                                                        "type":  "string",
+                                                        "example":  "1001"
+                                                    },
+                                             "nickname":  {
+                                                              "type":  "string",
+                                                              "example":  "小鹿"
+                                                          },
+                                             "avatar":  {
+                                                            "type":  "string",
+                                                            "nullable":  true
+                                                        },
+                                             "campus":  {
+                                                            "type":  "string",
+                                                            "nullable":  true
+                                                        },
+                                             "bio":  {
+                                                         "type":  "string",
+                                                         "nullable":  true
+                                                     },
+                                             "creditScore":  {
+                                                                 "type":  "integer",
+                                                                 "example":  100
+                                                             },
+                                             "onSaleCount":  {
+                                                                 "type":  "integer",
+                                                                 "description":  "在售商品数",
+                                                                 "example":  6
+                                                             },
+                                             "soldCount":  {
+                                                               "type":  "integer",
+                                                               "description":  "累计卖出数",
+                                                               "example":  12
+                                                           },
+                                             "registeredAt":  {
+                                                                  "type":  "string",
+                                                                  "format":  "date-time"
+                                                              }
+                                         }
+                      },
+    "UpdateProfileRequest":  {
+                                 "type":  "object",
+                                 "properties":  {
+                                                    "nickname":  {
+                                                                     "type":  "string",
+                                                                     "minLength":  2,
+                                                                     "maxLength":  20
+                                                                 },
+                                                    "avatar":  {
+                                                                   "type":  "string",
+                                                                   "maxLength":  200
+                                                               },
+                                                    "bio":  {
+                                                                "type":  "string",
+                                                                "maxLength":  200
+                                                            },
+                                                    "campus":  {
+                                                                   "type":  "string",
+                                                                   "maxLength":  50
+                                                               }
+                                                }
+                             },
+    "Category":  {
+                     "type":  "object",
+                     "properties":  {
+                                        "id":  {
+                                                   "type":  "string",
+                                                   "example":  "1"
+                                               },
+                                        "name":  {
+                                                     "type":  "string",
+                                                     "example":  "数码电子"
+                                                 },
+                                        "icon":  {
+                                                     "type":  "string",
+                                                     "nullable":  true
+                                                 },
+                                        "sort":  {
+                                                     "type":  "integer",
+                                                     "example":  1
+                                                 }
+                                    }
+                 },
+    "Condition":  {
+                      "type":  "string",
+                      "description":  "成色",
+                      "enum":  [
+                                   "BRAND_NEW",
+                                   "LIKE_NEW",
+                                   "GOOD",
+                                   "FAIR"
+                               ],
+                      "example":  "LIKE_NEW"
+                  },
+    "TradeType":  {
+                      "type":  "string",
+                      "description":  "交易方式",
+                      "enum":  [
+                                   "MEETUP",
+                                   "DELIVERY"
+                               ],
+                      "example":  "MEETUP"
+                  },
+    "CommodityStatus":  {
+                            "type":  "string",
+                            "description":  "商品状态",
+                            "enum":  [
+                                         "ON_SALE",
+                                         "OFF_SHELF",
+                                         "SOLD"
+                                     ],
+                            "example":  "ON_SALE"
+                        },
+    "CommodityCreateRequest":  {
+                                   "type":  "object",
+                                   "required":  [
+                                                    "title",
+                                                    "description",
+                                                    "price",
+                                                    "categoryId",
+                                                    "condition",
+                                                    "tradeType",
+                                                    "images"
+                                                ],
+                                   "properties":  {
+                                                      "title":  {
+                                                                    "type":  "string",
+                                                                    "minLength":  4,
+                                                                    "maxLength":  40
+                                                                },
+                                                      "description":  {
+                                                                          "type":  "string",
+                                                                          "minLength":  10,
+                                                                          "maxLength":  500
+                                                                      },
+                                                      "price":  {
+                                                                    "type":  "number",
+                                                                    "format":  "double",
+                                                                    "minimum":  0.01,
+                                                                    "maximum":  999999.99
+                                                                },
+                                                      "originalPrice":  {
+                                                                            "type":  "number",
+                                                                            "format":  "double",
+                                                                            "nullable":  true,
+                                                                            "minimum":  0
+                                                                        },
+                                                      "categoryId":  {
+                                                                         "type":  "string"
+                                                                     },
+                                                      "condition":  {
+                                                                        "$ref":  "#/components/schemas/Condition"
+                                                                    },
+                                                      "tradeType":  {
+                                                                        "$ref":  "#/components/schemas/TradeType"
+                                                                    },
+                                                      "campus":  {
+                                                                     "type":  "string",
+                                                                     "maxLength":  50
+                                                                 },
+                                                      "tradePlace":  {
+                                                                         "type":  "string",
+                                                                         "maxLength":  100
+                                                                     },
+                                                      "images":  {
+                                                                     "type":  "array",
+                                                                     "minItems":  1,
+                                                                     "maxItems":  9,
+                                                                     "items":  {
+                                                                                   "type":  "string",
+                                                                                   "maxLength":  200
+                                                                               }
+                                                                 }
+                                                  }
+                               },
+    "CommodityUpdateRequest":  {
+                                   "type":  "object",
+                                   "properties":  {
+                                                      "title":  {
+                                                                    "type":  "string",
+                                                                    "minLength":  4,
+                                                                    "maxLength":  40
+                                                                },
+                                                      "description":  {
+                                                                          "type":  "string",
+                                                                          "minLength":  10,
+                                                                          "maxLength":  500
+                                                                      },
+                                                      "price":  {
+                                                                    "type":  "number",
+                                                                    "format":  "double",
+                                                                    "minimum":  0.01
+                                                                },
+                                                      "originalPrice":  {
+                                                                            "type":  "number",
+                                                                            "format":  "double",
+                                                                            "nullable":  true
+                                                                        },
+                                                      "categoryId":  {
+                                                                         "type":  "string"
+                                                                     },
+                                                      "condition":  {
+                                                                        "$ref":  "#/components/schemas/Condition"
+                                                                    },
+                                                      "tradeType":  {
+                                                                        "$ref":  "#/components/schemas/TradeType"
+                                                                    },
+                                                      "campus":  {
+                                                                     "type":  "string"
+                                                                 },
+                                                      "tradePlace":  {
+                                                                         "type":  "string"
+                                                                     },
+                                                      "images":  {
+                                                                     "type":  "array",
+                                                                     "minItems":  1,
+                                                                     "maxItems":  9,
+                                                                     "items":  {
+                                                                                   "type":  "string"
+                                                                               }
+                                                                 }
+                                                  }
+                               },
+    "CommodityVO":  {
+                        "type":  "object",
+                        "properties":  {
+                                           "id":  {
+                                                      "type":  "string",
+                                                      "example":  "2001"
+                                                  },
+                                           "title":  {
+                                                         "type":  "string"
+                                                     },
+                                           "description":  {
+                                                               "type":  "string"
+                                                           },
+                                           "price":  {
+                                                         "type":  "number",
+                                                         "format":  "double",
+                                                         "example":  2600.0
+                                                     },
+                                           "originalPrice":  {
+                                                                 "type":  "number",
+                                                                 "format":  "double",
+                                                                 "nullable":  true
+                                                             },
+                                           "cover":  {
+                                                         "type":  "string",
+                                                         "description":  "首图"
+                                                     },
+                                           "images":  {
+                                                          "type":  "array",
+                                                          "items":  {
+                                                                        "type":  "string"
+                                                                    }
+                                                      },
+                                           "categoryId":  {
+                                                              "type":  "string"
+                                                          },
+                                           "categoryName":  {
+                                                                "type":  "string"
+                                                            },
+                                           "condition":  {
+                                                             "$ref":  "#/components/schemas/Condition"
+                                                         },
+                                           "tradeType":  {
+                                                             "$ref":  "#/components/schemas/TradeType"
+                                                         },
+                                           "campus":  {
+                                                          "type":  "string",
+                                                          "nullable":  true
+                                                      },
+                                           "tradePlace":  {
+                                                              "type":  "string",
+                                                              "nullable":  true
+                                                          },
+                                           "status":  {
+                                                          "$ref":  "#/components/schemas/CommodityStatus"
+                                                      },
+                                           "favoriteCount":  {
+                                                                 "type":  "integer",
+                                                                 "example":  12
+                                                             },
+                                           "viewCount":  {
+                                                             "type":  "integer",
+                                                             "example":  340
+                                                         },
+                                           "sellerId":  {
+                                                            "type":  "string",
+                                                            "example":  "1001"
+                                                        },
+                                           "sellerNickname":  {
+                                                                  "type":  "string",
+                                                                  "example":  "小鹿"
+                                                              },
+                                           "sellerAvatar":  {
+                                                                "type":  "string",
+                                                                "nullable":  true
+                                                            },
+                                           "favorited":  {
+                                                             "type":  "boolean",
+                                                             "description":  "当前登录用户是否已收藏（未登录为 false）",
+                                                             "example":  false
+                                                         },
+                                           "createdAt":  {
+                                                             "type":  "string",
+                                                             "format":  "date-time"
+                                                         },
+                                           "updatedAt":  {
+                                                             "type":  "string",
+                                                             "format":  "date-time"
+                                                         }
+                                       }
+                    },
+    "CommodityDetailVO":  {
+                              "allOf":  [
+                                            {
+                                                "$ref":  "#/components/schemas/CommodityVO"
+                                            },
+                                            {
+                                                "type":  "object",
+                                                "properties":  {
+                                                                   "sellerProfile":  {
+                                                                                         "$ref":  "#/components/schemas/UserProfileVO"
+                                                                                     },
+                                                                   "activeOrderId":  {
+                                                                                         "type":  "string",
+                                                                                         "nullable":  true,
+                                                                                         "description":  "若存在进行中的订单，返回其订单号，前端据此禁用下单按钮"
+                                                                                     }
+                                                               }
+                                            }
+                                        ]
+                          },
+    "CommodityPage":  {
+                          "type":  "object",
+                          "properties":  {
+                                             "total":  {
+                                                           "type":  "integer",
+                                                           "format":  "int64",
+                                                           "example":  128
+                                                       },
+                                             "pages":  {
+                                                           "type":  "integer",
+                                                           "example":  13
+                                                       },
+                                             "current":  {
+                                                             "type":  "integer",
+                                                             "example":  1
+                                                         },
+                                             "size":  {
+                                                          "type":  "integer",
+                                                          "example":  10
+                                                      },
+                                             "records":  {
+                                                             "type":  "array",
+                                                             "items":  {
+                                                                           "$ref":  "#/components/schemas/CommodityVO"
+                                                                       }
+                                                         }
+                                         }
+                      },
+    "OrderStatus":  {
+                        "type":  "string",
+                        "description":  "订单状态",
+                        "enum":  [
+                                     "PENDING_PAYMENT",
+                                     "PAID",
+                                     "COMPLETED",
+                                     "CANCELLED"
+                                 ],
+                        "example":  "PENDING_PAYMENT"
+                    },
+    "OrderCreateRequest":  {
+                               "type":  "object",
+                               "required":  [
+                                                "commodityId"
+                                            ],
+                               "properties":  {
+                                                  "commodityId":  {
+                                                                      "type":  "string",
+                                                                      "example":  "2001"
+                                                                  },
+                                                  "tradePlace":  {
+                                                                     "type":  "string",
+                                                                     "maxLength":  100,
+                                                                     "description":  "交易地点，面交必填"
+                                                                 },
+                                                  "remark":  {
+                                                                 "type":  "string",
+                                                                 "maxLength":  200
+                                                             }
+                                              }
+                           },
+    "OrderVO":  {
+                    "type":  "object",
+                    "properties":  {
+                                       "id":  {
+                                                  "type":  "string",
+                                                  "example":  "3001"
+                                              },
+                                       "orderNo":  {
+                                                       "type":  "string",
+                                                       "description":  "业务订单号，形如 CS202611080001",
+                                                       "example":  "CS202611080001"
+                                                   },
+                                       "commodityId":  {
+                                                           "type":  "string",
+                                                           "example":  "2001"
+                                                       },
+                                       "commodityTitle":  {
+                                                              "type":  "string"
+                                                          },
+                                       "commodityCover":  {
+                                                              "type":  "string"
+                                                          },
+                                       "price":  {
+                                                     "type":  "number",
+                                                     "format":  "double",
+                                                     "example":  2600.0
+                                                 },
+                                       "status":  {
+                                                      "$ref":  "#/components/schemas/OrderStatus"
+                                                  },
+                                       "buyerId":  {
+                                                       "type":  "string"
+                                                   },
+                                       "buyerNickname":  {
+                                                             "type":  "string"
+                                                         },
+                                       "sellerId":  {
+                                                        "type":  "string"
+                                                    },
+                                       "sellerNickname":  {
+                                                              "type":  "string"
+                                                          },
+                                       "tradePlace":  {
+                                                          "type":  "string",
+                                                          "nullable":  true
+                                                      },
+                                       "remark":  {
+                                                      "type":  "string",
+                                                      "nullable":  true
+                                                  },
+                                       "cancelReason":  {
+                                                            "type":  "string",
+                                                            "nullable":  true
+                                                        },
+                                       "expireAt":  {
+                                                        "type":  "string",
+                                                        "format":  "date-time",
+                                                        "description":  "待支付订单的自动取消时间（创建后 30 分钟）"
+                                                    },
+                                       "paidAt":  {
+                                                      "type":  "string",
+                                                      "format":  "date-time",
+                                                      "nullable":  true
+                                                  },
+                                       "completedAt":  {
+                                                           "type":  "string",
+                                                           "format":  "date-time",
+                                                           "nullable":  true
+                                                       },
+                                       "createdAt":  {
+                                                         "type":  "string",
+                                                         "format":  "date-time"
+                                                     }
+                                   }
+                },
+    "OrderDetailVO":  {
+                          "allOf":  [
+                                        {
+                                            "$ref":  "#/components/schemas/OrderVO"
+                                        },
+                                        {
+                                            "type":  "object",
+                                            "properties":  {
+                                                               "commodity":  {
+                                                                                 "$ref":  "#/components/schemas/CommodityVO"
+                                                                             },
+                                                               "buyer":  {
+                                                                             "$ref":  "#/components/schemas/UserVO"
+                                                                         },
+                                                               "seller":  {
+                                                                              "$ref":  "#/components/schemas/UserProfileVO"
+                                                                          }
+                                                           }
+                                        }
+                                    ]
+                      },
+    "OrderPage":  {
+                      "type":  "object",
+                      "properties":  {
+                                         "total":  {
+                                                       "type":  "integer",
+                                                       "format":  "int64",
+                                                       "example":  15
+                                                   },
+                                         "pages":  {
+                                                       "type":  "integer",
+                                                       "example":  2
+                                                   },
+                                         "current":  {
+                                                         "type":  "integer",
+                                                         "example":  1
+                                                     },
+                                         "size":  {
+                                                      "type":  "integer",
+                                                      "example":  10
+                                                  },
+                                         "records":  {
+                                                         "type":  "array",
+                                                         "items":  {
+                                                                       "$ref":  "#/components/schemas/OrderVO"
+                                                                   }
+                                                     }
+                                     }
+                  }
+}

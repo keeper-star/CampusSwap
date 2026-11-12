@@ -1,0 +1,69 @@
+server:
+  port: 8080
+  servlet:
+    # 与前端 api.js 的 baseURL（/api/v1）以及 OpenAPI servers 保持一致
+    context-path: /api/v1
+
+spring:
+  application:
+    name: campusswap
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # TODO 改成你的数据库地址与库名；campus_swap 由 schema.sql 创建
+    url: jdbc:mysql://localhost:3306/campus_swap?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    # TODO 改成你的 MySQL 用户名
+    username: root
+    # TODO 改成你的 MySQL 密码
+    password: 1234
+    hikari:
+      minimum-idle: 2
+      maximum-pool-size: 10
+      connection-timeout: 30000
+
+  data:
+    redis:
+      # TODO 如未安装 Redis，可先注释掉 spring-boot-starter-data-redis 依赖
+      host: 192.168.100.128
+      port: 6379
+      password: 123321
+      database: 1
+      timeout: 3000ms
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 45MB
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      # 与 schema.sql 中的 deleted 字段对应
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+campusswap:
+  jwt:
+    # TODO 替换为至少 32 字节的随机密钥，生产环境请通过环境变量注入
+    secret: REPLACE_WITH_AT_LEAST_32_BYTES_RANDOM_SECRET
+    expire-days: 7
+  upload:
+    # 图片上传根目录，按 /commodities/yyyy/MM/dd/uuid.jpg 分目录存储
+    dir: ./uploads
+    allowed-types: jpg,jpeg,png,webp
+    max-size-mb: 5
+  campus:
+    # TODO 改成实际学校名称与校园邮箱后缀
+    name: 赣南师范大学科技学院
+    email-domain: "@gny.edu.cn"
+
+logging:
+  level:
+    com.campusswap: debug
