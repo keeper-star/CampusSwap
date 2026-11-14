@@ -21,9 +21,9 @@ public class JwtInterceptorConfig implements WebMvcConfigurer {
                 .addPathPatterns("/**");
 
         registry.addInterceptor(userInterceptor)
-                .excludePathPatterns("/api/v1/auth/register", "/api/v1/auth/login"
-                        ,"/api/v1/categories","/api/v1/commodities","/api/v1/commodities/{id}",
-                        "/api/v1/commodities/{id}/reviews","/api/v1/users/{userId}","/api/v1/users/{userId}/reviews");
+                .excludePathPatterns("/auth/register", "/auth/login",
+                        "/categories", "/commodities", "/commodities/{id}",
+                        "/commodities/{id}/reviews", "/users/{userId}", "/users/{userId}/reviews");
     }
 
 }

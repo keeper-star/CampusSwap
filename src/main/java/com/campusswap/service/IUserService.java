@@ -1,5 +1,6 @@
 package com.campusswap.service;
 
+import com.campusswap.DTO.UpdateUserDTO;
 import com.campusswap.DTO.UserLoginDTO;
 import com.campusswap.DTO.UserRegisterDTO;
 import com.campusswap.Utils.Result;
@@ -21,4 +22,10 @@ public interface IUserService extends IService<User> {
     Result register(UserRegisterDTO userRegisterDTO);
 
     Result logout();
+
+    Result getUserInfo();
+
+    Result updateUserInfo(UpdateUserDTO updateUserDTO);
+
+    Result getOtherUserInfo(Long userId);
 }

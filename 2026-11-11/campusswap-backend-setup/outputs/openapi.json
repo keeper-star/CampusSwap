@@ -102,6 +102,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/AuthResult"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -154,6 +161,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/AuthResult"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -208,6 +222,13 @@
                           "nullable": true,
                           "description": "无业务数据，固定为 null",
                           "example": null
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -222,7 +243,7 @@
         }
       }
     },
-    "/users/me": {
+    "/user/me": {
       "get": {
         "tags": [
           "用户"
@@ -245,6 +266,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/UserVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -280,6 +308,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/UserVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -331,6 +366,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/UserProfileVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -385,6 +427,12 @@
                             "$ref": "#/components/schemas/Category"
                           },
                           "description": "分类列表"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "列表总条数；无数据时为 null"
                         }
                       }
                     }
@@ -422,7 +470,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/CommodityPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/CommodityVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -565,7 +622,16 @@
         "description": "发布成功后状态为 ON_SALE。图片需先调用 /files/images 上传获取 URL，单次最多 9 张；标题 4~40 字，描述 10~500 字。",
         "operationId": "createCommodity",
         "responses": {
-          "201": {
+          "BadRequest": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "Unauthorized": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "Forbidden": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "200": {
             "description": "发布成功",
             "content": {
               "application/json": {
@@ -579,6 +645,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/CommodityVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -586,15 +659,6 @@
                 }
               }
             }
-          },
-          "BadRequest": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "Unauthorized": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "Forbidden": {
-            "$ref": "#/components/responses/Forbidden"
           }
         },
         "requestBody": {
@@ -633,6 +697,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/CommodityDetailVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -681,6 +752,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/CommodityVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -753,6 +831,13 @@
                           "nullable": true,
                           "description": "无业务数据，固定为 null",
                           "example": null
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -808,6 +893,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/CommodityVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -876,7 +968,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/CommodityPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/CommodityVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -952,6 +1053,13 @@
                           "nullable": true,
                           "description": "无业务数据，固定为 null",
                           "example": null
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1007,6 +1115,13 @@
                           "nullable": true,
                           "description": "无业务数据，固定为 null",
                           "example": null
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1055,7 +1170,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/CommodityPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/CommodityVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -1106,7 +1230,19 @@
         "description": "校验链：商品存在 → 非本人发布 → 状态为 ON_SALE → 无进行中订单。下单成功后商品锁定，订单状态 PENDING_PAYMENT，30 分钟未支付自动取消。",
         "operationId": "createOrder",
         "responses": {
-          "201": {
+          "BadRequest": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "Unauthorized": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "NotFound": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "Conflict": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "200": {
             "description": "下单成功",
             "content": {
               "application/json": {
@@ -1120,6 +1256,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/OrderVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1127,18 +1270,6 @@
                 }
               }
             }
-          },
-          "BadRequest": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "Unauthorized": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "NotFound": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "Conflict": {
-            "$ref": "#/components/responses/Conflict"
           }
         },
         "requestBody": {
@@ -1174,7 +1305,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/OrderPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/OrderVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -1264,6 +1404,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/OrderDetailVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1319,6 +1466,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/OrderVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1374,6 +1528,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/OrderVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1440,6 +1601,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/OrderVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1495,6 +1663,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/FileUploadResult"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1556,6 +1731,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/ConversationVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1610,7 +1792,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/ConversationPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/ConversationVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -1675,6 +1866,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/ConversationVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1729,7 +1927,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/MessagePage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/MessageVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -1805,7 +2012,19 @@
         "description": "仅会话参与方可发送；文本 ≤500 字，敏感词会被拦截。",
         "operationId": "sendMessage",
         "responses": {
-          "201": {
+          "BadRequest": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "Unauthorized": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "Forbidden": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "NotFound": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "200": {
             "description": "发送成功",
             "content": {
               "application/json": {
@@ -1819,6 +2038,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/MessageVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1826,18 +2052,6 @@
                 }
               }
             }
-          },
-          "BadRequest": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "Unauthorized": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "Forbidden": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "NotFound": {
-            "$ref": "#/components/responses/NotFound"
           }
         },
         "parameters": [
@@ -1890,6 +2104,13 @@
                           "nullable": true,
                           "description": "无业务数据，固定为 null",
                           "example": null
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -1931,28 +2152,6 @@
         "description": "仅订单参与方、订单已完成、7 天内且未评价时可提交。同一订单每人只能评价一次，提交后不可修改。",
         "operationId": "createReview",
         "responses": {
-          "201": {
-            "description": "评价成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "$ref": "#/components/schemas/ReviewVO"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
           "BadRequest": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -1967,6 +2166,35 @@
           },
           "Conflict": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "200": {
+            "description": "评价成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ReviewVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -2019,6 +2247,12 @@
                             "$ref": "#/components/schemas/ReviewVO"
                           },
                           "description": "评价列表"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "列表总条数；无数据时为 null"
                         }
                       }
                     }
@@ -2073,7 +2307,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/ReviewPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/ReviewVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -2148,7 +2391,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/ReviewPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/ReviewVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -2210,7 +2462,19 @@
         "description": "举报商品、用户或消息。同一举报人 7 天内对同一目标重复举报会去重并返回 40901。",
         "operationId": "createReport",
         "responses": {
-          "201": {
+          "BadRequest": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "Unauthorized": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "NotFound": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "Conflict": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "200": {
             "description": "举报成功",
             "content": {
               "application/json": {
@@ -2224,6 +2488,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/ReportVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -2231,18 +2502,6 @@
                 }
               }
             }
-          },
-          "BadRequest": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "Unauthorized": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "NotFound": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "Conflict": {
-            "$ref": "#/components/responses/Conflict"
           }
         },
         "requestBody": {
@@ -2280,7 +2539,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/ReportPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/ReportVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -2344,7 +2612,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/CommodityPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/CommodityVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -2434,6 +2711,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/CommodityVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -2506,6 +2790,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/CommodityVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -2577,7 +2868,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/ReportPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/ReportVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -2663,6 +2963,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/ReportVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -2734,7 +3041,16 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/AdminUserPage"
+                          "type": "array",
+                          "description": "当前页数据列表",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminUserVO"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "总条数"
                         }
                       }
                     }
@@ -2831,6 +3147,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/AdminUserVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -2903,6 +3226,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/AdminUserVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -2979,6 +3309,12 @@
                             "$ref": "#/components/schemas/Category"
                           },
                           "description": "分类列表"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "列表总条数；无数据时为 null"
                         }
                       }
                     }
@@ -3003,7 +3339,19 @@
         "description": "同级分类名称不可重复；parentId 为 0 表示顶级分类。",
         "operationId": "createCategory",
         "responses": {
-          "201": {
+          "BadRequest": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "Unauthorized": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "Forbidden": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "Conflict": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "200": {
             "description": "创建成功",
             "content": {
               "application/json": {
@@ -3017,6 +3365,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/Category"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -3024,18 +3379,6 @@
                 }
               }
             }
-          },
-          "BadRequest": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "Unauthorized": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "Forbidden": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "Conflict": {
-            "$ref": "#/components/responses/Conflict"
           }
         },
         "requestBody": {
@@ -3074,6 +3417,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/Category"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -3146,6 +3496,13 @@
                           "nullable": true,
                           "description": "无业务数据，固定为 null",
                           "example": null
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -3204,6 +3561,13 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/StatsVO"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "format": "int64",
+                          "nullable": true,
+                          "description": "非分页接口固定为 null",
+                          "example": null
                         }
                       }
                     }
@@ -3233,76 +3597,81 @@
     },
     "responses": {
       "BadRequest": {
-        "description": "参数校验失败（40001）",
+        "description": "参数校验失败",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiResponse"
             },
             "example": {
-              "code": 40001,
-              "message": "参数校验失败：price 必须大于 0",
-              "data": null
+              "success": false,
+              "errorMsg": "参数校验失败",
+              "data": null,
+              "total": null
             }
           }
         }
       },
       "Unauthorized": {
-        "description": "未登录或 Token 失效（40101）",
+        "description": "未登录或 Token 失效",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiResponse"
             },
             "example": {
-              "code": 40101,
-              "message": "请先登录或登录已过期",
-              "data": null
+              "success": false,
+              "errorMsg": "未登录或 Token 失效",
+              "data": null,
+              "total": null
             }
           }
         }
       },
       "Forbidden": {
-        "description": "无权限执行该操作（40301）",
+        "description": "无权限执行该操作",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiResponse"
             },
             "example": {
-              "code": 40301,
-              "message": "无权操作该资源",
-              "data": null
+              "success": false,
+              "errorMsg": "无权限执行该操作",
+              "data": null,
+              "total": null
             }
           }
         }
       },
       "NotFound": {
-        "description": "资源不存在（40401）",
+        "description": "资源不存在",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiResponse"
             },
             "example": {
-              "code": 40401,
-              "message": "资源不存在",
-              "data": null
+              "success": false,
+              "errorMsg": "资源不存在",
+              "data": null,
+              "total": null
             }
           }
         }
       },
       "Conflict": {
-        "description": "业务状态冲突或重复操作（40901）",
+        "description": "业务状态冲突或重复操作",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiResponse"
             },
             "example": {
-              "code": 40901,
-              "message": "当前状态不允许该操作",
-              "data": null
+              "success": false,
+              "errorMsg": "业务状态冲突或重复操作",
+              "data": null,
+              "total": null
             }
           }
         }
@@ -3311,26 +3680,31 @@
     "schemas": {
       "ApiResponse": {
         "type": "object",
-        "description": "统一响应结构",
+        "description": "统一响应结构（与后端 Result 一致）：成功 success=true、errorMsg=null；失败 success=false、errorMsg 为中文文案、data/total 为 null。HTTP 状态码始终为 200。",
         "required": [
-          "code",
-          "message"
+          "success"
         ],
         "properties": {
-          "code": {
-            "type": "integer",
-            "description": "业务状态码：0 成功；40001 参数校验失败；40101 未登录或 Token 失效；40301 无权限；40401 资源不存在；40901 状态冲突/重复操作",
-            "example": 0,
-            "format": "int32"
+          "success": {
+            "type": "boolean",
+            "description": "是否成功：true 成功，false 失败",
+            "example": true
           },
-          "message": {
+          "errorMsg": {
             "type": "string",
-            "description": "提示信息",
-            "example": "OK"
+            "nullable": true,
+            "description": "失败提示文案；成功时为 null",
+            "example": null
           },
           "data": {
-            "description": "业务数据，可能为对象、数组或 null",
             "nullable": true,
+            "description": "业务数据：对象、数组或 null；失败时为 null"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "分页/列表总条数；非分页接口或失败时为 null",
             "example": null
           }
         }
@@ -3507,24 +3881,24 @@
       },
       "RegisterRequest": {
         "type": "object",
-        "description": "注册请求",
+        "description": "注册请求（对应 UserRegisterDTO）",
         "required": [
-          "username",
+          "studentNo",
           "nickname",
           "phone",
-          "password"
+          "passwordHash"
         ],
         "properties": {
-          "username": {
+          "studentNo": {
             "type": "string",
-            "description": "学号/用户名，全局唯一，4~20 位",
+            "description": "学号，全局唯一，4~20 位",
             "example": "2023010101",
             "minLength": 4,
             "maxLength": 20
           },
           "nickname": {
             "type": "string",
-            "description": "昵称，2~20 位，需通过敏感词校验",
+            "description": "昵称，2~20 位",
             "example": "小明",
             "minLength": 2,
             "maxLength": 20
@@ -3535,9 +3909,9 @@
             "example": "13800138000",
             "pattern": "^1[3-9]\\d{9}$"
           },
-          "password": {
+          "passwordHash": {
             "type": "string",
-            "description": "登录密码，8~32 位，需包含字母与数字",
+            "description": "登录密码，8~32 位",
             "example": "Passw0rd!",
             "minLength": 8,
             "maxLength": 32
@@ -3545,78 +3919,58 @@
           "campus": {
             "type": "string",
             "description": "校区，可选",
-            "example": "主校区",
-            "maxLength": 50
+            "example": "主校区"
           }
         }
       },
       "LoginRequest": {
         "type": "object",
-        "description": "登录请求",
+        "description": "登录请求（对应 UserLoginDTO）",
         "required": [
-          "account",
-          "password"
+          "studentNo",
+          "passwordHash"
         ],
         "properties": {
-          "account": {
+          "studentNo": {
             "type": "string",
-            "description": "用户名或手机号",
+            "description": "学号（也可传昵称，后端按 student_no = 值 OR nickname = 值 匹配）",
             "example": "2023010101"
           },
-          "password": {
+          "nickname": {
             "type": "string",
-            "description": "登录密码",
+            "description": "昵称，可选；与 studentNo 同时传时任一匹配即可",
+            "example": "小明"
+          },
+          "passwordHash": {
+            "type": "string",
+            "description": "登录密码（后端当前为明文比对，字段名沿用 passwordHash）",
             "example": "Passw0rd!"
           }
         }
       },
       "AuthResult": {
         "type": "object",
-        "description": "登录/注册成功返回的鉴权结果",
+        "description": "登录/注册成功返回的 data（UserLoginVO / UserRegisterVO 平铺结构，token 仅登录/注册时返回）",
         "required": [
-          "accessToken",
-          "tokenType",
-          "expiresIn",
-          "user"
+          "token",
+          "id",
+          "studentNo",
+          "nickname"
         ],
         "properties": {
-          "accessToken": {
+          "token": {
             "type": "string",
-            "description": "JWT 访问令牌，放在 Authorization: Bearer <token> 中",
-            "example": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMDAwMSJ9.abc123"
+            "description": "访问令牌，放在 Authorization: Bearer <token> 中",
+            "example": "3f2b9c1e8a7d4b6f9c0e1a2b3c4d5e6f"
           },
-          "tokenType": {
-            "type": "string",
-            "description": "令牌类型，固定为 Bearer",
-            "example": "Bearer"
-          },
-          "expiresIn": {
-            "type": "integer",
-            "description": "有效期（秒），默认 7 天",
-            "example": 604800
-          },
-          "user": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/UserVO"
-              }
-            ],
-            "description": "当前登录用户信息"
-          }
-        }
-      },
-      "UserVO": {
-        "type": "object",
-        "description": "用户信息（本人视角）",
-        "properties": {
           "id": {
             "type": "string",
             "description": "用户 ID",
             "example": "10001"
           },
-          "username": {
+          "studentNo": {
             "type": "string",
-            "description": "学号/用户名",
+            "description": "学号",
             "example": "2023010101"
           },
           "nickname": {
@@ -3624,36 +3978,94 @@
             "description": "昵称",
             "example": "小明"
           },
-          "avatar": {
+          "avatarUrl": {
             "type": "string",
+            "nullable": true,
             "description": "头像 URL",
             "example": "https://cdn.example.com/avatar/10001.png"
           },
           "phone": {
             "type": "string",
-            "description": "手机号，仅本人可见且脱敏",
-            "example": "138****8000"
+            "description": "手机号",
+            "example": "13800138000"
           },
           "campus": {
             "type": "string",
+            "nullable": true,
             "description": "校区",
             "example": "主校区"
           },
           "bio": {
             "type": "string",
+            "nullable": true,
             "description": "个人简介",
             "example": "数码爱好者，交易爽快"
           },
           "creditScore": {
             "type": "integer",
-            "description": "信用分，初始 100",
+            "description": "信用分",
             "example": 100
           },
           "createdAt": {
             "type": "string",
+            "format": "date-time",
             "description": "注册时间",
-            "example": "2026-09-01T09:00:00+08:00",
-            "format": "date-time"
+            "example": "2026-09-01T09:00:00+08:00"
+          }
+        }
+      },
+      "UserVO": {
+        "type": "object",
+        "description": "用户信息（本人视角，对应后端 User 实体字段）",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "用户 ID",
+            "example": "10001"
+          },
+          "studentNo": {
+            "type": "string",
+            "description": "学号",
+            "example": "2023010101"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "昵称",
+            "example": "小明"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "头像 URL",
+            "example": "https://cdn.example.com/avatar/10001.png"
+          },
+          "phone": {
+            "type": "string",
+            "description": "手机号",
+            "example": "13800138000"
+          },
+          "campus": {
+            "type": "string",
+            "nullable": true,
+            "description": "校区",
+            "example": "主校区"
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true,
+            "description": "个人简介",
+            "example": "数码爱好者，交易爽快"
+          },
+          "creditScore": {
+            "type": "integer",
+            "description": "信用分",
+            "example": 100
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "注册时间",
+            "example": "2026-09-01T09:00:00+08:00"
           }
         }
       },
@@ -3720,12 +4132,6 @@
             "minLength": 2,
             "maxLength": 20
           },
-          "avatar": {
-            "type": "string",
-            "description": "头像 URL",
-            "example": "https://cdn.example.com/avatar/10001.png",
-            "maxLength": 200
-          },
           "bio": {
             "type": "string",
             "description": "个人简介",
@@ -3737,6 +4143,12 @@
             "description": "校区",
             "example": "主校区",
             "maxLength": 50
+          },
+          "avatarUrl": {
+            "type": "string",
+            "description": "头像 URL",
+            "example": "https://cdn.example.com/avatar/10001.png",
+            "maxLength": 200
           }
         }
       },

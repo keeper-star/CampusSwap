@@ -82,11 +82,26 @@ Authorization: Bearer <accessToken>
 
 ### 统一响应结构
 
-| 名称 | 类型 | 说明 |
-| --- | --- | --- |
-| `code` | `integer` | 业务状态码，0 表示成功 |
-| `message` | `string` | 提示信息 |
-| `data` | `object / array / null` | 业务数据，具体结构见各接口的“返回数据” |
+后端统一返回如下结构，HTTP 状态码始终为 `200`，成功与否看 `success`：
+
+| 名称 | 类型 | 是否可空 | 说明 |
+| --- | --- | --- | --- |
+| `success` | `boolean` | 否 | `true` 表示成功，`false` 表示失败 |
+| `errorMsg` | `string` | 是 | 失败提示文案，成功时为 `null` |
+| `data` | `object / array / null` | 是 | 业务数据，失败时为 `null` |
+| `total` | `integer` | 是 | 分页/列表总条数，非分页接口为 `null` |
+
+成功示例：
+
+```json
+{ "success": true, "errorMsg": null, "data": { }, "total": null }
+```
+
+失败示例：
+
+```json
+{ "success": false, "errorMsg": "密码错误,请重新输入", "data": null, "total": null }
+```
 
 ### 分页约定
 
@@ -97,27 +112,21 @@ Authorization: Bearer <accessToken>
 | `page` | `integer` | 否 | 页码，从 1 开始，默认 `1` |
 | `size` | `integer` | 否 | 每页条数，默认 `20`，最大 `50` |
 
-分页返回的 `data` 结构：
+分页响应的 `data` 直接是当前页数组，总条数放在顶层 `total`，不再返回 `pages` / `current` / `size`。
 
-| 名称 | 类型 | 说明 |
-| --- | --- | --- |
-| `total` | `integer` | 总记录数 |
-| `pages` | `integer` | 总页数 |
-| `current` | `integer` | 当前页码 |
-| `size` | `integer` | 每页条数 |
-| `records` | `array` | 当前页数据列表 |
+### 失败约定
 
-### 常见错误码
+失败时 HTTP 状态码仍为 `200`，通过 `success=false` 与 `errorMsg` 判断，常见文案：
 
-| 业务码 | 说明 |
+| `errorMsg` | 说明 |
 | --- | --- |
-| `40001` | 参数校验失败 |
-| `40101` | 未登录或 Token 失效 |
-| `40301` | 无权限执行该操作 |
-| `40401` | 资源不存在 |
-| `40901` | 业务状态冲突或重复操作 |
+| `用户不存在` | 账号不存在，或 Token 已失效 |
+| `密码错误,请重新输入` | 密码不匹配 |
+| `学号已被注册` / `昵称已被使用` | 唯一性冲突 |
+| `未登录,无法登出` | 未携带有效 Token |
+| `服务器异常` | 后端未捕获异常 |
 
-成功响应的 HTTP 状态码为 `200` 或 `201`；失败时返回对应 `4xx`，并同时给出上表中的业务码。
+鉴权头为 `Authorization: Bearer <token>`，`token` 取自登录/注册接口返回的 `data.token`。
 
 ### 字段约定
 

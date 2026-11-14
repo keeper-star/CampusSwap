@@ -2,33 +2,25 @@ package com.campusswap.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.lang.UUID;
+import cn.hutool.json.JSONUtil;
+import com.campusswap.DTO.UpdateUserDTO;
 import com.campusswap.DTO.UserLoginDTO;
 import com.campusswap.DTO.UserRegisterDTO;
 import com.campusswap.Utils.BaseContext;
 import com.campusswap.Utils.Result;
-import com.campusswap.VO.UserLoginVO;
-import com.campusswap.VO.UserRegisterVO;
+import com.campusswap.VO.*;
 import com.campusswap.entity.User;
 import com.campusswap.mapper.UserMapper;
 import com.campusswap.service.IUserService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import jakarta.annotation.Resource;
+import org.springframework.beans.BeanUtils;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
-import java.util.concurrent.TimeUnit;
 
-import static com.campusswap.Utils.RedisConstants.TOKEN_KEY;
-import static java.util.concurrent.TimeUnit.HOURS;
+import static com.campusswap.Utils.RedisConstants.*;
+import static java.util.concurrent.TimeUnit.MINUTES;
 
-
-/**
- * <p>
- * 用户 服务实现类
- * </p>
- *
- * @author 
- * @since 2026-11-11
- */
 @Service
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IUserService {
 
@@ -42,52 +34,74 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
      */
     @Override
     public Result login(UserLoginDTO userLoginDTO) {
+        String nickname = userLoginDTO.getNickname();
+        String studentNo = userLoginDTO.getStudentNo();
+        User user = null;
 
-        // 根据学号或昵称从数据库中查询用户是否存在
-        User user = this.lambdaQuery().
-                eq(User::getStudentNo, userLoginDTO.getStudentNo()).
-                or().eq(User::getNickname, userLoginDTO.getNickname()).one();
-        if(user == null){
-            return Result.fail("用户不存在,请先注册账号");
+        // ① Redis 优先：nickname / studentNo 两个 key 都试
+        if (nickname != null && !nickname.isEmpty()) {
+            String userJson = stringRedisTemplate.opsForValue().get(USER_KEY + "nick:" + nickname);
+            if (userJson != null && !userJson.isEmpty()) {
+                user = JSONUtil.toBean(userJson, User.class);
+            }
         }
-        String passwordHash = user.getPasswordHash();
-        if(!passwordHash.equals(userLoginDTO.getPasswordHash())){
-            return Result.fail("密码错误,请重新输入");
+        if (user == null && studentNo != null && !studentNo.isEmpty()) {
+            String userJson = stringRedisTemplate.opsForValue().get(USER_KEY + "no:" + studentNo);
+            if (userJson != null && !userJson.isEmpty()) {
+                user = JSONUtil.toBean(userJson, User.class);
+            }
         }
-        UserLoginVO userLoginVO = new UserLoginVO();
-        String token = UUID.randomUUID().toString(true);
-        String key = TOKEN_KEY + token;
-        stringRedisTemplate.opsForValue().set(key,user.getId().toString(),1,HOURS);
-        BeanUtil.copyProperties(user,userLoginVO);
-        userLoginVO.setToken(token);
-        return Result.ok(userLoginVO);
+        // ② Redis miss → DB OR 查询兜底（任一匹配即可）
+        if (user == null) {
+            boolean hasNick = nickname != null && !nickname.isEmpty();
+            boolean hasNo = studentNo != null && !studentNo.isEmpty();
+            if (!hasNick && !hasNo) {
+                return Result.fail("昵称或学号不能为空");
+            }
+            if (hasNick && hasNo) {
+                user = this.lambdaQuery()
+                        .eq(User::getNickname, nickname)
+                        .or().eq(User::getStudentNo, studentNo).one();
+            } else if (hasNick) {
+                user = this.lambdaQuery().eq(User::getNickname, nickname).one();
+            } else {
+                user = this.lambdaQuery().eq(User::getStudentNo, studentNo).one();
+            }
+        }
+        return doLogin(user, userLoginDTO);
     }
 
     /**
      * 用户注册
+     * @param userRegisterDTO
+     * @return
      */
     @Override
     public Result register(UserRegisterDTO userRegisterDTO) {
-
         if (this.lambdaQuery().eq(User::getStudentNo, userRegisterDTO.getStudentNo()).one() != null) {
             return Result.fail("学号已被注册");
         }
-        if (this.lambdaQuery().eq(User::getNickname, userRegisterDTO.getNickname()).one() != null)
+        if (this.lambdaQuery().eq(User::getNickname, userRegisterDTO.getNickname()).one() != null) {
             return Result.fail("昵称已被使用");
+        }
         User user = new User();
-        UserRegisterVO userRegisterVO = new UserRegisterVO();
-        BeanUtil.copyProperties(userRegisterDTO,user);
+        BeanUtil.copyProperties(userRegisterDTO, user);
         this.save(user);
-        BeanUtil.copyProperties(user,userRegisterVO);
-        String token= UUID.randomUUID().toString(true);
-        String key=TOKEN_KEY + token;
-        stringRedisTemplate.opsForValue().set(key,user.getId().toString(),1,HOURS);
-        userRegisterVO.setToken(token);
-        return Result.ok(userRegisterVO);
+
+        String token = UUID.randomUUID().toString(true);
+        stringRedisTemplate.opsForValue().set(
+                TOKEN_KEY + token, user.getId().toString(), TOKEN_TIME, MINUTES);
+        cacheUser(user);
+
+        UserRegisterVO vo = new UserRegisterVO();
+        BeanUtils.copyProperties(user, vo);
+        vo.setToken(token);
+        return Result.ok(vo);
     }
 
     /**
      * 用户登出
+     * @return
      */
     @Override
     public Result logout() {
@@ -95,8 +109,158 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (token == null) {
             return Result.fail("未登录,无法登出");
         }
+        Long userId = BaseContext.getUserId();
+        User user = this.getById(userId);
+        if (user != null) {
+            evictUserCache(user);
+        } else {
+            stringRedisTemplate.delete(USER_KEY + userId);
+        }
         stringRedisTemplate.delete(TOKEN_KEY + token);
         BaseContext.close();
         return Result.ok();
+    }
+    /**
+     * 获取用户信息
+     * @return
+     */
+
+    @Override
+    public Result getUserInfo() {
+        Long userId = BaseContext.getUserId();
+        User user = getUserFromCacheOrDb(userId);
+        if (user == null) {
+            return Result.fail("用户不存在");
+        }
+        UserInfoVo vo = new UserInfoVo();
+        BeanUtils.copyProperties(user, vo);
+        return Result.ok(vo);
+    }
+    /**
+     * 更新用户信息
+     * @param updateUserDTO
+     * @return
+     */
+
+    @Override
+    public Result updateUserInfo(UpdateUserDTO updateUserDTO) {
+        Long userId = BaseContext.getUserId();
+        User oldUser = this.lambdaQuery().eq(User::getId, userId).one();
+        if (oldUser == null) {
+            return Result.fail("用户不存在");
+        }
+        String newNickname = updateUserDTO.getNickname();
+        if (newNickname == null || newNickname.isEmpty()) {
+            return Result.fail("昵称不能为空");
+        }
+        Long count = this.lambdaQuery().eq(User::getNickname, newNickname)
+                .ne(User::getId, userId)
+                .count();
+        if (count > 0) {
+            return Result.fail("昵称已存在");
+        }
+        boolean updateSuccess = this.lambdaUpdate()
+                .set(User::getNickname, newNickname)
+                .set(User::getAvatarUrl, updateUserDTO.getAvatar())
+                .set(User::getBio, updateUserDTO.getBio())
+                .set(User::getCampus, updateUserDTO.getCampus())
+                .eq(User::getId, userId)
+                .update();
+        if (!updateSuccess) {
+            return Result.fail("修改失败");
+        }
+        evictUserCache(oldUser);
+
+        User updatedUser = this.getById(userId);
+        UpdateUserInfoVo vo = new UpdateUserInfoVo();
+        BeanUtils.copyProperties(updatedUser, vo);
+        return Result.ok(vo);
+    }
+    /**
+     * 获取其他用户信息
+     * @param userId
+     * @return
+     */
+
+    @Override
+    public Result getOtherUserInfo(Long userId) {
+        User user = getUserFromCacheOrDb(userId);
+        if (user == null) {
+            return Result.fail("用户不存在");
+        }
+        OtherUserInfoVo vo = new OtherUserInfoVo();
+        BeanUtils.copyProperties(user, vo);
+        return Result.ok(vo);
+    }
+
+    /**
+     * 处理用户登录逻辑
+     * @param user
+     * @param userLoginDTO
+     * @return
+     */
+    private Result doLogin(User user, UserLoginDTO userLoginDTO) {
+        if (user == null) {
+            return Result.fail("用户不存在,请先注册账号");
+        }
+        if (!user.getPasswordHash().equals(userLoginDTO.getPasswordHash())) {
+            return Result.fail("密码错误,请重新输入");
+        }
+        String token = UUID.randomUUID().toString(true);
+        stringRedisTemplate.opsForValue().set(
+                TOKEN_KEY + token, user.getId().toString(), TOKEN_TIME, MINUTES);
+        cacheUser(user);
+        UserLoginVO vo = new UserLoginVO();
+        BeanUtils.copyProperties(user, vo);
+        vo.setToken(token);
+        return Result.ok(vo);
+    }
+
+    /**
+     * 将用户信息缓存到Redis中
+     * @param user
+     */
+    private void cacheUser(User user) {
+        String json = JSONUtil.toJsonStr(user);
+        stringRedisTemplate.opsForValue().set(
+                USER_KEY + user.getId(), json, TOKEN_TIME, MINUTES);
+        if (user.getNickname() != null) {
+            stringRedisTemplate.opsForValue().set(
+                    USER_KEY + "nick:" + user.getNickname(), json, TOKEN_TIME, MINUTES);
+        }
+        if (user.getStudentNo() != null) {
+            stringRedisTemplate.opsForValue().set(
+                    USER_KEY + "no:" + user.getStudentNo(), json, TOKEN_TIME, MINUTES);
+        }
+    }
+
+    /**
+     * 从Redis中删除用户信息
+     * @param user
+     */
+    private void evictUserCache(User user) {
+        stringRedisTemplate.delete(USER_KEY + user.getId());
+        if (user.getNickname() != null) {
+            stringRedisTemplate.delete(USER_KEY + "nick:" + user.getNickname());
+        }
+        if (user.getStudentNo() != null) {
+            stringRedisTemplate.delete(USER_KEY + "no:" + user.getStudentNo());
+        }
+    }
+    /**
+     * 从Redis中获取用户信息，如果不存在则从数据库中获取
+     * @param userId
+     * @return
+     */
+    private User getUserFromCacheOrDb(Long userId) {
+        String userJson = stringRedisTemplate.opsForValue().get(USER_KEY + userId);
+        if (userJson != null && !userJson.isEmpty()) {
+            return JSONUtil.toBean(userJson, User.class);
+        }
+        User user = this.getById(userId);
+        if (user != null) {
+            cacheUser(user);
+        }
+        return user;
     }
 }

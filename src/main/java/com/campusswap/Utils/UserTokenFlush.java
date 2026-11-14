@@ -20,23 +20,18 @@ public class UserTokenFlush implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
 
         String auth = request.getHeader("Authorization");
-        if (auth == null || !auth.startsWith("Bearer ")) {
-            return false;
+        if (auth != null && auth.startsWith("Bearer ")) {
+            String token = auth.substring(7);   // 去掉 "Bearer "，只取真正的 token
+            String userId = stringRedisTemplate.opsForValue().get(TOKEN_KEY + token);
+            if (userId != null) {
+                // ③ 存 ThreadLocal（两个都存）
+                BaseContext.saveUserId(Long.parseLong(userId));
+                BaseContext.saveToken(token);
+
+                // ④ 续期（key 方向正确了）
+                stringRedisTemplate.expire(TOKEN_KEY + token, 1, TimeUnit.HOURS);
+            }
         }
-        String token = auth.substring(7);   // 去掉 "Bearer "，只取真正的 token
-
-        String userId = stringRedisTemplate.opsForValue().get(TOKEN_KEY + token);
-        if (userId == null) {
-            return false;
-        }
-
-        // ③ 存 ThreadLocal（两个都存）
-        BaseContext.saveUserId(Long.parseLong(userId));
-        BaseContext.saveToken(token);
-
-        // ④ 续期（key 方向正确了）
-        stringRedisTemplate.expire(TOKEN_KEY + token, 1, TimeUnit.HOURS);
-
         return true;
     }
 

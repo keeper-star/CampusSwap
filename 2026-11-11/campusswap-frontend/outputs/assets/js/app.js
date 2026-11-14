@@ -164,13 +164,8 @@
     if (nameEl) nameEl.textContent = user ? (user.nickname || user.username) : '登录';
     var chip = $('#navUser');
     if (chip) chip.setAttribute('href', user ? '#/me' : '#/login');
-    updateMockBanner();
-  }
-
-  function updateMockBanner() {
-    var banner = document.getElementById('mockBanner');
-    if (!banner) return;
-    banner.classList.toggle('hidden', !CS.isMock());
+    var logoutBtn = $('#navLogout');
+    if (logoutBtn) logoutBtn.hidden = !user;
   }
 
   /* ---------------- 路由 ---------------- */
@@ -431,7 +426,7 @@
       page: f.page,
       size: 12
     };
-    CS.api('GET', '/commodities', { query: query }).then(function (pg) {
+    CS.apiPage('GET', '/commodities', { query: query }).then(function (pg) {
       state.homePage = pg;
       var el = $('#homeResults');
       if (!el) return;
@@ -474,8 +469,8 @@
     CS.api('GET', '/commodities/' + encodeURIComponent(id)).then(function (it) {
       renderDetail(it);
     }).catch(function (err) {
-      if (err && err.code === 40101) { CS.handleAuthError(err); return; }
-      root.innerHTML = emptyHTML('📦', '没有找到这件闲置', err && err.code === 40401 ? '它可能已经被删除或下架了。' : errorText(err), '#/home', '回首页看看');
+      if (err && err.status === 401) { CS.handleAuthError(err); return; }
+      root.innerHTML = emptyHTML('📦', '没有找到这件闲置', err && err.status === 404 ? '它可能已经被删除或下架了。' : errorText(err), '#/home', '回首页看看');
     });
   }
 
@@ -572,7 +567,7 @@
                 '<div class="info"><div class="name">' + esc(sp.nickname) + (isOwner ? '<span class="badge" style="margin-left:6px">我发布的</span>' : '') + '</div>' +
                 '<div class="sub">信用分 ' + (sp.creditScore == null ? '—' : sp.creditScore) +
                   ' · 在售 ' + (sp.onSaleCount == null ? '—' : sp.onSaleCount) + ' 件 · 已卖出 ' + (sp.soldCount == null ? '—' : sp.soldCount) + ' 件</div></div>' +
-                '<a class="btn btn-ghost btn-sm" href="#/messages">留言咨询</a>';
+                '<button class="btn btn-ghost btn-sm" type="button" data-action="contact-seller" data-id="' + esc(it.id) + '">联系卖家</button>';
             })() +
           '</div>' +
         '</div>' +
@@ -677,7 +672,7 @@
             '</div>' +
             '<div class="field"><label>图片<span class="req">*</span></label>' +
               '<div class="uploader" id="uploader">' + thumbs + '</div>' +
-              '<p class="hint">支持 jpg / jpeg / png / webp，第一张为封面。' + (CS.isMock() ? '演示模式下上传会生成占位图。' : '') + '</p>' +
+              '<p class="hint">支持 jpg / jpeg / png / webp，第一张为封面。</p>' +
               '<input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" multiple hidden />' +
             '</div>' +
             '<div class="form-actions">' +
@@ -789,17 +784,6 @@
       var up = $('#uploader');
       up.insertBefore(placeholder, $('#addImage'));
 
-      if (CS.isMock()) {
-        // 演示模式：本地读取为 dataURL，避免依赖后端上传接口
-        var reader = new FileReader();
-        reader.onload = function () {
-          model.images.push(reader.result);
-          paint();
-        };
-        reader.readAsDataURL(file);
-        return;
-      }
-
       var fd = new FormData();
       fd.append('file', file);
       CS.api('POST', '/files/images', { form: fd }).then(function (res) {
@@ -845,7 +829,7 @@
       }).join('') + '</div>' +
       '<div id="myItemsList">' + skeletonHTML(3) + '</div>';
 
-    CS.api('GET', '/users/me/commodities', { query: { status: status, page: 1, size: 50 } }).then(function (pg) {
+    CS.apiPage('GET', '/users/me/commodities', { query: { status: status, page: 1, size: 50 } }).then(function (pg) {
       var el = $('#myItemsList');
       if (!el) return;
       if (!pg.records.length) {
@@ -917,7 +901,7 @@
       navigate(hashFor({ status: e.target.value }));
     });
 
-    CS.api('GET', '/orders', { query: { role: role, status: status, page: 1, size: 30 } }).then(function (pg) {
+    CS.apiPage('GET', '/orders', { query: { role: role, status: status, page: 1, size: 30 } }).then(function (pg) {
       var el = $('#orderList');
       if (!el) return;
       if (!pg.records.length) {
@@ -973,96 +957,126 @@
   /* ---------------- 消息 ---------------- */
   function viewMessages(root, ctx) {
     var activeId = ctx.params && ctx.params[1] ? ctx.params[1].replace(/^\//, '') : '';
-    var chat = window.CampusMock.chat;
-    var list = chat.list();
-    var me = currentUser() || { id: 'u_1001', nickname: '我' };
+    var me = currentUser() || { id: '' };
 
-    if (activeId) chat.markRead(activeId);
+    root.innerHTML = '<div class="im"><div class="im-list">' +
+        '<div class="skeleton" style="height:78px;margin-bottom:10px"></div>' +
+        '<div class="skeleton" style="height:78px"></div>' +
+      '</div><div class="im-main"><div class="skeleton" style="height:320px"></div></div></div>';
 
-    var listHTML = list.length ? list.map(function (c) {
-      return '<a class="im-item ' + (c.id === activeId ? 'active' : '') + '" href="#/messages/' + esc(c.id) + '">' +
-        avatarHTML({ nickname: c.peerName, avatar: c.peerAvatar }) +
-        '<div class="im-body"><div class="im-top"><span class="im-name">' + esc(c.peerName) + '</span>' +
-          '<span class="im-time">' + timeAgo(c.lastMessageAt) + '</span></div>' +
-          '<div class="im-preview">' + esc(c.lastMessagePreview) + '</div>' +
-          '<div class="im-ref">关于：' + esc(c.itemTitle) + '</div></div>' +
-        (c.unread ? '<span class="unread">' + c.unread + '</span>' : '') +
-      '</a>';
-    }).join('') : '<div class="im-empty">还没有会话<br><span class="small">从商品详情页发起咨询后，会话会出现在这里。</span></div>';
+    Promise.all([
+      CS.apiPage('GET', '/conversations', { query: { page: 1, size: 50 } }),
+      activeId
+        ? CS.apiPage('GET', '/conversations/' + encodeURIComponent(activeId) + '/messages', { query: { page: 1, size: 50 } })
+        : Promise.resolve(null)
+    ]).then(function (res) {
+      var list = (res[0] && res[0].records) || [];
+      var msgs = (res[1] && res[1].records) || [];
+      paint(list, msgs);
+      if (activeId) {
+        CS.api('POST', '/conversations/' + encodeURIComponent(activeId) + '/read').catch(function () {});
+      }
+    }).catch(function (err) {
+      if (CS.handleAuthError(err)) return;
+      root.innerHTML =
+        '<div class="page-head"><div><h1>消息</h1><p>围绕商品的买卖沟通，约好时间地点再线下交付。</p></div></div>' +
+        emptyHTML('🔌', '接口未就绪', errorText(err), '#/messages', '重试');
+    });
 
-    var active = list.filter(function (c) { return c.id === activeId; })[0];
-    var mainHTML = '';
-    if (active) {
-      var msgs = chat.messages(activeId);
-      mainHTML =
-        '<div class="im-head">' + avatarHTML({ nickname: active.peerName, avatar: active.peerAvatar }) +
-          '<div><h3>' + esc(active.peerName) + '</h3><div class="sub">' +
-          '<a href="#/item/' + esc(active.itemId) + '" style="color:var(--primary)">' + esc(active.itemTitle) + '</a></div></div>' +
-        '</div>' +
-        '<div class="im-msgs" id="imMsgs">' +
-          msgs.map(function (m) {
-            return m.senderId === me.id
-              ? '<div class="msg mine"><div class="msg-bubble">' + esc(m.content) + '</div></div>'
-              : '<div class="msg">' + avatarHTML({ nickname: active.peerName, avatar: active.peerAvatar }, 'sm') +
-                '<div><div class="msg-bubble">' + esc(m.content) + '</div><div class="msg-time">' + dateTime(m.createdAt) + '</div></div></div>';
-          }).join('') +
-        '</div>' +
-        '<form class="im-compose" id="imForm">' +
-          '<input class="input" id="imInput" maxlength="500" placeholder="说点什么，约个时间地点…" autocomplete="off" />' +
-          '<button class="btn btn-primary" type="submit">发送</button>' +
-        '</form>';
-    } else {
-      mainHTML = '<div class="im-empty">选择左侧会话开始沟通<br><span class="small">消息仅用于交易沟通，请勿发送违规内容。</span></div>';
+    function peerOf(c) {
+      var isBuyer = String(c.buyerId) === String(me.id);
+      return {
+        nickname: isBuyer ? c.sellerNickname : c.buyerNickname,
+        avatar: isBuyer ? c.sellerAvatar : c.buyerAvatar
+      };
     }
 
-    root.innerHTML =
-      '<div class="page-head"><div><h1>消息</h1><p>围绕商品的买卖沟通，约好时间地点再线下交付。</p></div></div>' +
-      '<div class="mock-banner" style="margin:0 0 16px;max-width:none">' +
-        '<span class="dot"></span><span>Apifox 契约中尚未定义会话/消息接口，本页数据存于本地，仅用于界面演示。</span></div>' +
-      '<div class="im ' + (active ? 'has-active' : '') + '">' +
-        '<div class="im-list">' + listHTML + '</div>' +
-        '<div class="im-main">' + mainHTML + '</div>' +
-      '</div>';
+    function paint(list, msgs) {
+      var active = list.filter(function (c) { return String(c.id) === String(activeId); })[0];
 
-    var msgsEl = $('#imMsgs');
-    if (msgsEl) msgsEl.scrollTop = msgsEl.scrollHeight;
+      var listHTML = list.length ? list.map(function (c) {
+        var peer = peerOf(c);
+        return '<a class="im-item ' + (String(c.id) === String(activeId) ? 'active' : '') + '" href="#/messages/' + esc(c.id) + '">' +
+          avatarHTML(peer) +
+          '<div class="im-body"><div class="im-top"><span class="im-name">' + esc(peer.nickname || '对方') + '</span>' +
+            '<span class="im-time">' + timeAgo(c.lastMessageAt) + '</span></div>' +
+            '<div class="im-preview">' + esc(c.lastMessagePreview || '') + '</div>' +
+            '<div class="im-ref">关于：' + esc(c.commodityTitle || '') + '</div></div>' +
+          (c.unreadCount ? '<span class="unread">' + c.unreadCount + '</span>' : '') +
+        '</a>';
+      }).join('') : '<div class="im-empty">还没有会话<br><span class="small">从商品详情页发起咨询后，会话会出现在这里。</span></div>';
 
-    var form = $('#imForm');
-    if (form) {
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var input = $('#imInput');
-        var text = input.value.trim();
-        if (!text) return;
-        if (text.length > 500) { toast('消息不超过 500 字', 'err'); return; }
-        chat.send(activeId, text);
-        input.value = '';
-        var box = $('#imMsgs');
-        box.insertAdjacentHTML('beforeend', '<div class="msg mine"><div class="msg-bubble">' + esc(text) + '</div></div>');
-        box.scrollTop = box.scrollHeight;
-        setTimeout(function () {
-          chat.autoReply(activeId);
-          if (location.hash.indexOf('#/messages/' + activeId) === 0) {
-            var reply = chat.messages(activeId).slice(-1)[0];
-            var b = $('#imMsgs');
-            if (b && reply) {
-              b.insertAdjacentHTML('beforeend', '<div class="msg">' + avatarHTML({ nickname: active.peerName }, 'sm') +
-                '<div><div class="msg-bubble">' + esc(reply.content) + '</div><div class="msg-time">' + dateTime(reply.createdAt) + '</div></div></div>');
-              b.scrollTop = b.scrollHeight;
-            }
-          }
-        }, 1100);
-      });
+      var mainHTML = '';
+      if (active) {
+        var peer = peerOf(active);
+        mainHTML =
+          '<div class="im-head">' + avatarHTML(peer) +
+            '<div><h3>' + esc(peer.nickname || '对方') + '</h3><div class="sub">' +
+            '<a href="#/item/' + esc(active.commodityId) + '" style="color:var(--primary)">' + esc(active.commodityTitle || '关联商品') + '</a></div></div>' +
+          '</div>' +
+          '<div class="im-msgs" id="imMsgs">' +
+            (msgs.length ? msgs.map(function (m) {
+              return String(m.senderId) === String(me.id)
+                ? '<div class="msg mine"><div class="msg-bubble">' + esc(m.content) + '</div></div>'
+                : '<div class="msg">' + avatarHTML(peer, 'sm') +
+                  '<div><div class="msg-bubble">' + esc(m.content) + '</div><div class="msg-time">' + dateTime(m.createdAt) + '</div></div></div>';
+            }).join('') : '<div class="im-empty">还没有消息<br><span class="small">发送第一条消息，约个时间地点。</span></div>') +
+          '</div>' +
+          '<form class="im-compose" id="imForm">' +
+            '<input class="input" id="imInput" maxlength="500" placeholder="说点什么，约个时间地点…" autocomplete="off" />' +
+            '<button class="btn btn-primary" type="submit">发送</button>' +
+          '</form>';
+      } else {
+        mainHTML = '<div class="im-empty">选择左侧会话开始沟通<br><span class="small">消息仅用于交易沟通，请勿发送违规内容。</span></div>';
+      }
+
+      root.innerHTML =
+        '<div class="page-head"><div><h1>消息</h1><p>围绕商品的买卖沟通，约好时间地点再线下交付。</p></div></div>' +
+        '<div class="im ' + (active ? 'has-active' : '') + '">' +
+          '<div class="im-list">' + listHTML + '</div>' +
+          '<div class="im-main">' + mainHTML + '</div>' +
+        '</div>';
+
+      var msgsEl = $('#imMsgs');
+      if (msgsEl) msgsEl.scrollTop = msgsEl.scrollHeight;
+
+      var form = $('#imForm');
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var input = $('#imInput');
+          var text = input.value.trim();
+          if (!text) return;
+          if (text.length > 500) { toast('消息不超过 500 字', 'err'); return; }
+          var btn = form.querySelector('button');
+          btn.disabled = true;
+          CS.api('POST', '/conversations/' + encodeURIComponent(activeId) + '/messages', {
+            body: { type: 'TEXT', content: text }
+          }).then(function () {
+            render();
+          }).catch(function (err) {
+            if (CS.handleAuthError(err)) return;
+            btn.disabled = false;
+            toast(errorText(err), 'err');
+          });
+        });
+      }
     }
   }
 
   /* ---------------- 个人中心 ---------------- */
   function viewMe(root) {
     var cached = currentUser();
+    if (!CS.session.isLoggedIn()) {
+      // 本地没有 token：直接按未登录处理，不发 /user/me 请求
+      var back = encodeURIComponent(location.hash || '#/me');
+      location.hash = '#/login?redirect=' + back;
+      return;
+    }
     root.innerHTML = '<div class="profile-grid"><div class="skeleton" style="height:420px"></div><div class="skeleton" style="height:420px"></div></div>';
 
     Promise.all([
-      CS.api('GET', '/users/me'),
+      CS.api('GET', '/user/me'),
       cached && cached.id ? CS.api('GET', '/users/' + encodeURIComponent(cached.id)).catch(function () { return null; }) : Promise.resolve(null)
     ]).then(function (res) {
       var me = res[0];
@@ -1106,35 +1120,103 @@
                   '<div class="field"><label>昵称</label><input class="input" id="pNick" maxlength="20" value="' + esc(me.nickname) + '" /></div>' +
                   '<div class="field"><label>校区</label><input class="input" id="pCampus" maxlength="50" value="' + esc(me.campus || '') + '" /></div>' +
                 '</div>' +
-                '<div class="field"><label>头像 URL</label><input class="input" id="pAvatar" maxlength="200" placeholder="留空则使用昵称首字" value="' + esc(me.avatar || '') + '" /></div>' +
+                '<div class="field"><label>头像</label>' +
+                  '<div class="avatar-upload">' +
+                    '<span class="avatar avatar-lg" id="pAvatarPreview">' +
+                      (me.avatar ? '<img src="' + esc(me.avatar) + '" alt="">' : esc((me.nickname || '游').slice(0, 1))) +
+                    '</span>' +
+                    '<div class="avatar-upload-side">' +
+                      '<input class="input-file" id="pAvatarFile" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" />' +
+                      '<p class="hint" id="pAvatarHint">支持 jpg / jpeg / png / webp，不超过 5MB，选中后自动上传</p>' +
+                    '</div>' +
+                  '</div>' +
+                  '<input type="hidden" id="pAvatar" value="' + esc(me.avatar || '') + '" />' +
+                '</div>' +
                 '<div class="field"><label>简介</label><textarea class="textarea" id="pBio" maxlength="200" style="min-height:90px">' + esc(me.bio || '') + '</textarea></div>' +
                 '<div class="form-actions"><button class="btn btn-primary" type="submit">保存资料</button></div>' +
               '</form>' +
             '</div>' +
             '<div class="form-card" style="margin-top:16px">' +
-              '<h3 style="font-size:16px;margin-bottom:6px">演示与调试</h3>' +
-              '<p class="small muted" style="margin-bottom:14px">当前模式：' + (CS.isMock() ? '本地 Mock（未连接后端）' : '真实接口（' + CS.cfg.apiBase + '）') + '</p>' +
-              '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
-                (CS.isMock()
-                  ? '<button class="btn btn-soft btn-sm" data-action="switch-real">重试连接后端</button>'
-                  : '<button class="btn btn-ghost btn-sm" data-action="switch-mock">切到演示数据</button>') +
-                '<button class="btn btn-ghost btn-sm" data-action="reset-demo">重置演示数据</button>' +
-              '</div>' +
-              '<p class="small muted" style="margin-top:12px">账号 ID：' + esc(me.id) + ' · 注册于 ' + dateTime(me.createdAt) + '</p>' +
+              '<h3 style="font-size:16px;margin-bottom:6px">账号信息</h3>' +
+              '<p class="small muted">账号 ID：' + esc(me.id) + ' · 注册于 ' + dateTime(me.createdAt) + '</p>' +
+              '<p class="small muted" style="margin-top:6px">接口地址：' + esc(CS.cfg.apiBase) + '</p>' +
             '</div>' +
           '</div>' +
         '</div>';
 
+      /* ---------- 头像上传：选中即预览，校验通过后自动上传 ---------- */
+      var avatarUploading = false;
+      var avatarInput = $('#pAvatarFile');
+      var avatarHint = $('#pAvatarHint');
+      var avatarPreview = $('#pAvatarPreview');
+      var avatarHidden = $('#pAvatar');
+
+      function setAvatarPreview(url) {
+        if (url) {
+          avatarPreview.innerHTML = '<img src="' + esc(url) + '" alt="">';
+        } else {
+          var name = ($('#pNick') && $('#pNick').value.trim()) || '游';
+          avatarPreview.textContent = name.slice(0, 1);
+        }
+      }
+
+      avatarInput.addEventListener('change', function () {
+        var file = avatarInput.files && avatarInput.files[0];
+        if (!file) return;
+
+        var allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        var extOk = /\.(jpe?g|png|webp)$/i.test(file.name);
+        if (allowed.indexOf(file.type) === -1 && !extOk) {
+          avatarHint.textContent = '只支持 jpg / jpeg / png / webp 格式';
+          avatarInput.value = '';
+          return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          avatarHint.textContent = '图片不能超过 5MB（当前 ' + (file.size / 1024 / 1024).toFixed(1) + 'MB）';
+          avatarInput.value = '';
+          return;
+        }
+
+        // 本地即时预览
+        setAvatarPreview(URL.createObjectURL(file));
+        avatarHint.textContent = '上传中…';
+        avatarInput.disabled = true;
+        avatarUploading = true;
+
+        var fd = new FormData();
+        fd.append('file', file);
+        CS.api('POST', '/files/images', { form: fd }).then(function (res) {
+          var url = (res && res.url) || '';
+          if (!url) throw new CS.ApiError(0, '上传成功但未返回图片地址', 200);
+          avatarHidden.value = url;
+          setAvatarPreview(url);
+          avatarHint.textContent = '上传成功，保存资料后生效';
+        }).catch(function (err) {
+          setAvatarPreview(avatarHidden.value);
+          if (CS.handleAuthError(err)) return;
+          var msg;
+          if (err && err.status === 404) msg = '上传接口未就绪（HTTP 404），暂时无法更换头像';
+          else if (err && err.status >= 500) msg = '上传接口异常（HTTP ' + err.status + '），请稍后再试';
+          else msg = '上传失败：' + errorText(err);
+          avatarHint.textContent = msg;
+        }).then(function () {
+          avatarUploading = false;
+          avatarInput.disabled = false;
+          avatarInput.value = '';
+        });
+      });
+
       $('#profileForm').addEventListener('submit', function (e) {
         e.preventDefault();
+        if (avatarUploading) return toast('头像正在上传，请稍候', 'err');
         var payload = {
           nickname: $('#pNick').value.trim(),
           campus: $('#pCampus').value.trim(),
-          avatar: $('#pAvatar').value.trim(),
+          avatarUrl: avatarHidden.value.trim(),
           bio: $('#pBio').value.trim()
         };
         if (payload.nickname.length < 2) return toast('昵称至少 2 个字', 'err');
-        CS.api('PUT', '/users/me', { body: payload }).then(function (updated) {
+        CS.api('PUT', '/user/me', { body: payload }).then(function (updated) {
           CS.session.setUser(updated);
           toast('资料已更新', 'ok');
           render();
@@ -1153,7 +1235,7 @@
         '<a class="btn btn-ghost" href="#/home">继续逛逛</a></div>' +
       '<div id="favList">' + skeletonHTML(4) + '</div>';
 
-    CS.api('GET', '/users/me/favorites', { query: { page: 1, size: 50 } }).then(function (pg) {
+    CS.apiPage('GET', '/users/me/favorites', { query: { page: 1, size: 50 } }).then(function (pg) {
       var el = $('#favList');
       if (!el) return;
       if (!pg.records.length) {
@@ -1210,28 +1292,29 @@
       var wrap = $('#authFormWrap');
       if (mode === 'login') {
         wrap.innerHTML =
-          '<h1>欢迎回来</h1><p class="sub">用用户名或手机号登录，继续逛校园闲置。</p>' +
+          '<h1>欢迎回来</h1><p class="sub">用学号或昵称登录，继续逛校园闲置。</p>' +
           '<form id="loginForm" novalidate>' +
-            '<div class="field"><label>账号</label><input class="input" id="lAccount" placeholder="用户名 / 手机号" autocomplete="username" /></div>' +
+            '<div class="field"><label>学号 / 昵称</label><input class="input" id="lAccount" placeholder="学号或昵称" autocomplete="username" /></div>' +
             '<div class="field"><label>密码</label><input class="input" id="lPassword" type="password" placeholder="8-32 位密码" autocomplete="current-password" /></div>' +
             '<button class="btn btn-primary btn-block btn-lg" type="submit">登录</button>' +
           '</form>' +
-          '<div class="auth-hint">' + (CS.isMock()
-            ? '当前为演示模式：任意已存在的用户名（如 <b>linxiaoman</b>）配任意 8 位以上密码即可登录。'
-            : '未注册？切换到「注册」，30 秒创建账号。') + '</div>';
+          '<div class="auth-hint">未注册？切换到「注册」，30 秒创建账号。</div>';
         $('#loginForm').addEventListener('submit', function (e) {
           e.preventDefault();
           var account = $('#lAccount').value.trim();
           var password = $('#lPassword').value;
-          if (!account) return toast('请输入账号', 'err');
+          if (!account) return toast('请输入学号或昵称', 'err');
           if (password.length < 8) return toast('密码至少 8 位', 'err');
-          CS.api('POST', '/auth/login', { body: { account: account, password: password } }).then(function (auth) {
-            CS.session.set(auth);
-            toast('欢迎回来，' + auth.user.nickname, 'ok');
+          // 后端 DTO：studentNo / nickname / passwordHash；同一输入同时用于学号与昵称匹配
+          CS.api('POST', '/auth/login', {
+            body: { studentNo: account, nickname: account, passwordHash: password }
+          }).then(function (data) {
+            CS.session.set(data);
+            toast('欢迎回来，' + (data.nickname || data.studentNo), 'ok');
             location.hash = redirect;
             if (location.hash === redirect) render();
           }).catch(function (err) {
-            toast(err && err.code === 40102 ? '账号或密码错误' : errorText(err), 'err');
+            toast(errorText(err), 'err');
           });
         });
       } else {
@@ -1239,7 +1322,7 @@
           '<h1>创建账号</h1><p class="sub">注册后可发布闲置、下单与收藏。</p>' +
           '<form id="registerForm" novalidate>' +
             '<div class="form-row">' +
-              '<div class="field"><label>用户名<span class="req">*</span></label><input class="input" id="rUsername" maxlength="20" placeholder="4-20 位" autocomplete="username" /></div>' +
+              '<div class="field"><label>学号<span class="req">*</span></label><input class="input" id="rStudentNo" maxlength="20" placeholder="4-20 位学号" autocomplete="username" /></div>' +
               '<div class="field"><label>昵称<span class="req">*</span></label><input class="input" id="rNickname" maxlength="20" placeholder="同学怎么称呼你" /></div>' +
             '</div>' +
             '<div class="form-row">' +
@@ -1253,18 +1336,18 @@
         $('#registerForm').addEventListener('submit', function (e) {
           e.preventDefault();
           var payload = {
-            username: $('#rUsername').value.trim(),
+            studentNo: $('#rStudentNo').value.trim(),
             nickname: $('#rNickname').value.trim(),
             phone: $('#rPhone').value.trim(),
-            password: $('#rPassword').value,
+            passwordHash: $('#rPassword').value,
             campus: $('#rCampus').value.trim()
           };
-          if (payload.username.length < 4) return toast('用户名至少 4 位', 'err');
+          if (payload.studentNo.length < 4) return toast('学号至少 4 位', 'err');
           if (payload.nickname.length < 2) return toast('昵称至少 2 个字', 'err');
           if (!/^1\d{10}$/.test(payload.phone)) return toast('请输入 11 位手机号', 'err');
-          if (payload.password.length < 8) return toast('密码至少 8 位', 'err');
-          CS.api('POST', '/auth/register', { body: payload }).then(function (auth) {
-            CS.session.set(auth);
+          if (payload.passwordHash.length < 8) return toast('密码至少 8 位', 'err');
+          CS.api('POST', '/auth/register', { body: payload }).then(function (data) {
+            CS.session.set(data);
             toast('注册成功，欢迎加入', 'ok');
             location.hash = redirect;
             if (location.hash === redirect) render();
@@ -1280,42 +1363,13 @@
 
   /* ---------------- 管理后台占位 ---------------- */
   function viewAdmin(root) {
-    var db = window.CampusMock.db();
-    var pending = db.commodities.filter(function (c) { return c.status === 'ON_SALE'; }).slice(0, 4);
-    var reports = [
-      { id: 'r1', type: '商品', target: '「代写课程论文」', reason: '违禁内容', time: '2 小时前' },
-      { id: 'r2', type: '用户', target: '匿名用户 u_1099', reason: '辱骂骚扰', time: '5 小时前' },
-      { id: 'r3', type: '商品', target: '「AirPods 4 全新」', reason: '疑似虚假描述', time: '昨天' }
-    ];
-
     root.innerHTML =
-      '<div class="page-head"><div><h1>管理后台</h1><p>P1 模块占位：Apifox 契约暂未提供审核与举报接口。</p></div>' +
-        '<span class="pill pill-pending">待后端接口</span></div>' +
-      '<div class="mock-banner" style="margin:0 0 18px;max-width:none"><span class="dot"></span>' +
-        '<span>本页仅展示交互样式，数据为本地示例；接入后端后替换为 /admin 接口。</span></div>' +
-      '<div class="admin-grid">' +
-        '<div class="admin-card"><h3>商品审核队列</h3><div class="sub">当前策略：先发后审 + 敏感词拦截</div>' +
-          pending.map(function (c) {
-            return '<div class="admin-row"><div class="grow"><div class="t">' + esc(c.title) + '</div>' +
-              '<div class="s">' + esc(c.categoryId) + ' · ¥' + money(c.price) + ' · ' + esc(c.sellerId) + '</div></div>' +
-              '<button class="btn btn-ghost btn-sm" disabled title="接口未定义">下架</button>' +
-              '<button class="btn btn-soft btn-sm" disabled title="接口未定义">通过</button></div>';
-          }).join('') +
-        '</div>' +
-        '<div class="admin-card"><h3>举报处理</h3><div class="sub">目标：24h 首响，72h 结案</div>' +
-          reports.map(function (r) {
-            return '<div class="admin-row"><div class="grow"><div class="t">' + esc(r.target) + '</div>' +
-              '<div class="s">' + esc(r.type) + ' · ' + esc(r.reason) + ' · ' + esc(r.time) + '</div></div>' +
-              '<button class="btn btn-ghost btn-sm" disabled title="接口未定义">驳回</button>' +
-              '<button class="btn btn-soft btn-sm" disabled title="接口未定义">处置</button></div>';
-          }).join('') +
-        '</div>' +
-      '</div>' +
-      '<div class="form-card" style="margin-top:20px">' +
-        '<h3 style="font-size:15px;margin-bottom:8px">接口缺口说明</h3>' +
+      '<div class="page-head"><div><h1>管理后台</h1><p>商品审核、举报处理、用户管理的占位页。</p></div>' +
+        '<span class="pill pill-pending">待接入</span></div>' +
+      '<div class="form-card">' +
+        '<h3 style="font-size:15px;margin-bottom:8px">暂无可用管理接口</h3>' +
         '<p class="small muted" style="line-height:1.9">' +
-          'Apifox 现有契约共 24 个操作，覆盖认证、用户、分类、商品、收藏、订单、文件上传，' +
-          '尚未包含：会话/消息、评价、举报、管理员审核与封禁。前端已按 P1 预留入口，待接口补齐后接入即可。</p>' +
+          '当前后端未提供 /admin 系列接口，本页仅保留入口与样式。接口就绪后在这里接入审核队列、举报处理与用户管理。</p>' +
       '</div>';
   }
 
@@ -1492,30 +1546,26 @@
       });
     },
 
-    'logout': function () {
-      CS.api('POST', '/auth/logout').catch(function () {}).then(function () {
-        CS.session.clear();
-        toast('已退出登录');
-        navigate('#/home');
+    'contact-seller': function (el) {
+      if (!requireLogin()) return;
+      var id = el.getAttribute('data-id');
+      el.disabled = true;
+      CS.api('POST', '/conversations', { body: { commodityId: id } }).then(function (conv) {
+        location.hash = '#/messages/' + conv.id;
+      }).catch(function (err) {
+        if (CS.handleAuthError(err)) return;
+        el.disabled = false;
+        toast(errorText(err), 'err');
       });
     },
 
-    'switch-mock': function () {
-      CS.setMock(true, '已手动切换到演示数据');
-      location.reload();
-    },
-
-    'switch-real': function () {
-      CS.setMock(false, '已切换到真实接口');
-      location.reload();
-    },
-
-    'reset-demo': function () {
-      if (!window.confirm('重置本地演示数据？将清除你在演示模式下发布的商品、订单与消息。')) return;
-      window.CampusMock.reset();
-      CS.setMock(true);
-      toast('演示数据已重置', 'ok');
-      setTimeout(function () { location.reload(); }, 400);
+    'logout': function () {
+      // 先发请求（此时请求头已带上当前 token），随后立即清本地状态：
+      // 无论接口成功、失败、超时还是返回空/非 JSON，都不能把用户卡在已登录状态。
+      CS.api('POST', '/auth/logout').catch(function () {});
+      CS.session.clear();
+      toast('已退出登录');
+      navigate('#/login');
     },
 
     'close-modal': function () { closeModal(); }
@@ -1533,21 +1583,6 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && modalRoot.classList.contains('open')) closeModal();
   });
-
-  /* 顶栏重试按钮 */
-  document.addEventListener('click', function (e) {
-    if (e.target && e.target.id === 'mockRetry') {
-      CS.setMock(false, '手动重试连接后端');
-      location.reload();
-    }
-  });
-
-  /* 页面进入时的演示提示 */
-  var mockHandler = function (on, reason) {
-    updateMockBanner();
-    if (on && reason) toast(reason);
-  };
-  CS.onMockChange(mockHandler);
 
   /* ---------------- 启动 ---------------- */
   function bootstrap() {

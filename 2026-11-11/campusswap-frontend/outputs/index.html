@@ -32,15 +32,10 @@
           <span class="avatar avatar-sm" id="navAvatar">游</span>
           <span class="user-chip-name" id="navUserName">登录</span>
         </a>
+        <button class="btn btn-ghost btn-sm nav-logout" id="navLogout" type="button" data-action="logout" hidden>退出登录</button>
       </div>
     </div>
   </header>
-
-  <div class="mock-banner hidden" id="mockBanner">
-    <span class="dot"></span>
-    <span>演示数据模式：未检测到后端服务，当前使用本地 mock 数据。</span>
-    <button class="link-btn" id="mockRetry" type="button">重试连接后端</button>
-  </div>
 
   <main id="app" class="app" aria-live="polite"></main>
 
@@ -58,13 +53,10 @@
   <script>
     // 唯一需要按环境调整的前端配置：API 基地址（nginx 会把 /api 反代到后端）
     window.CAMPUSSWAP_CONFIG = {
-      apiBase: '/api/v1',
-      // 后端不可用时是否自动切换到 mock 数据
-      autoMock: true
+      apiBase: '/api/v1'
     };
   </script>
-  <script src="assets/js/api.js"></script>
-  <script src="assets/js/mock.js"></script>
-  <script src="assets/js/app.js"></script>
+  <script src="assets/js/api.js?v=20261113d"></script>
+  <script src="assets/js/app.js?v=20261113d"></script>
 </body>
 </html>
