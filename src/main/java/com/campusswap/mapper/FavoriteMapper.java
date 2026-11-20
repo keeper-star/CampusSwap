@@ -1,7 +1,10 @@
 package com.campusswap.mapper;
 
+import com.campusswap.VO.FavoriteVo;
 import com.campusswap.entity.Favorite;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+
+import java.util.List;
 
 /**
  * <p>
@@ -13,4 +16,5 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
  */
 public interface FavoriteMapper extends BaseMapper<Favorite> {
 
+    List<FavoriteVo> getFavoriteCommodities(Long userId);
 }

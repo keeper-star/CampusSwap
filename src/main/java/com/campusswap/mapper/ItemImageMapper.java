@@ -2,15 +2,13 @@ package com.campusswap.mapper;
 
 import com.campusswap.entity.ItemImage;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Param;
 
-/**
- * <p>
- * 商品图片 Mapper 接口
- * </p>
- *
- * @author 
- * @since 2026-11-11
- */
+import java.util.List;
+
 public interface ItemImageMapper extends BaseMapper<ItemImage> {
 
+    int deleteByItemId(@Param("itemId") Long itemId);
+
+    int insertImages(@Param("list") List<ItemImage> list);
 }

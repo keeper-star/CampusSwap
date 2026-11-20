@@ -1,11 +1,15 @@
 package com.campusswap.entity;
 
 import java.math.BigDecimal;
+
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import java.time.LocalDateTime;
 import java.io.Serializable;
+import java.util.List;
+
 import io.swagger.annotations.ApiModel;
 import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;
@@ -36,6 +40,14 @@ public class Item implements Serializable {
     @ApiModelProperty(value = "卖家用户 ID")
     private Long sellerId;
 
+    @TableField(exist = false)
+    @ApiModelProperty(value = "卖家用户头像地址")
+    private String avatarUrl;
+
+    @TableField(exist = false)
+    @ApiModelProperty(value = "卖家昵称")
+    private String sellerNickname;
+
     @ApiModelProperty(value = "分类 ID")
     private Long categoryId;
 
@@ -52,6 +64,7 @@ public class Item implements Serializable {
     private BigDecimal originalPrice;
 
     @ApiModelProperty(value = "成色：BRAND_NEW/LIKE_NEW/GOOD/FAIR")
+    @TableField("`condition`")
     private String condition;
 
     @ApiModelProperty(value = "交付方式：MEETUP 面交 / DELIVERY 校内送达")
@@ -66,7 +79,11 @@ public class Item implements Serializable {
     @ApiModelProperty(value = "状态：PENDING_REVIEW/ON_SALE/RESERVED/SOLD/OFF_SHELF/REJECTED/EXPIRED/BANNED/DELETED")
     private String status;
 
+    @TableField(exist = false)
     @ApiModelProperty(value = "封面图（冗余，取首图）")
+    private List<String> images;
+
+    @ApiModelProperty(value = "封面图地址")
     private String coverUrl;
 
     @ApiModelProperty(value = "浏览量")
@@ -74,6 +91,9 @@ public class Item implements Serializable {
 
     @ApiModelProperty(value = "收藏数")
     private Integer favoriteCount;
+
+    @TableField(exist = false)
+    private Boolean favorited;
 
     @ApiModelProperty(value = "被举报次数")
     private Integer reportCount;

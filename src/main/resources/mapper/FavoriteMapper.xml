@@ -2,4 +2,17 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusswap.mapper.FavoriteMapper">
 
+    <select id="getFavoriteCommodities" resultType="com.campusswap.VO.FavoriteVo"
+            parameterType="java.lang.Long">
+        SELECT f.item_id, i.title, i.price,i.condition,i.original_price, i.trade_mode, i.campus, i.cover_url, u.nickname
+        FROM favorite f
+                 JOIN item i ON f.item_id = i.id
+                 JOIN user u ON i.seller_id = u.id
+        <where>
+            <if test="userId != null">
+                f.user_id = #{userId}
+            </if>
+            AND f.deleted = 0
+        </where>
+    </select>
 </mapper>

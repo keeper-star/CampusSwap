@@ -8,6 +8,12 @@ spring:
   application:
     name: campusswap
 
+  oss:
+    endpoint: https://oss-cn-beijing.aliyuncs.com
+    access-key-id: LTAI5t96mgMkv87WAXmm8SRc
+    access-key-secret: NFwkj7AJ6laVDAdU6RJZMswyP0wjKI
+    bucket: campus-swap-26
+
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     # TODO 改成你的数据库地址与库名；campus_swap 由 schema.sql 创建
@@ -34,6 +40,8 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 45MB
+
+
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml

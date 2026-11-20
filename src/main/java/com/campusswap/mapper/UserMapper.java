@@ -2,6 +2,8 @@ package com.campusswap.mapper;
 
 import com.campusswap.entity.User;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Select;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * <p>
@@ -13,4 +15,13 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
  */
 public interface UserMapper extends BaseMapper<User> {
 
+    @Select("SELECT nickname FROM user WHERE id = #{sellerId}")
+    String getUsernameById(Long sellerId);
+
+
+    @Select("SELECT avatar_url FROM user WHERE id = #{sellerId}")
+    String getAvatarUrlById(Long sellerId);
+
+    @Select("SELECT nickname FROM user WHERE id = #{sellerId}")
+    String getUserNameByUserId(Long sellerId);
 }

@@ -1,7 +1,10 @@
 package com.campusswap.mapper;
 
+import com.campusswap.DTO.ItemDto;
 import com.campusswap.entity.Category;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.campusswap.entity.Item;
+import com.github.pagehelper.Page;
 
 /**
  * <p>
@@ -12,5 +15,6 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
  * @since 2026-11-11
  */
 public interface CategoryMapper extends BaseMapper<Category> {
+
 
 }

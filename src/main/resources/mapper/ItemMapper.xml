@@ -1,5 +1,96 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusswap.mapper.ItemMapper">
-
+    <update id="updateCommodityById">
+        UPDATE item
+        <set>
+            <if test="dto.title != null and dto.title != ''">
+                title = #{dto.title},
+            </if>
+            <if test="dto.description != null and dto.description != ''">
+                description = #{dto.description},
+            </if>
+            <if test="dto.price != null">
+                price = #{dto.price},
+            </if>
+            <if test="dto.originalPrice != null">
+                original_price = #{dto.originalPrice},
+            </if>
+            <if test="dto.categoryId != null and dto.categoryId != ''">
+                category_id = #{dto.categoryId},
+            </if>
+            <if test="dto.condition != null and dto.condition != ''">
+                `condition` = #{dto.condition},
+            </if>
+            <if test="dto.campus != null and dto.campus != ''">
+                campus = #{dto.campus},
+            </if>
+            <if test="dto.tradeMode != null and dto.tradeMode != ''">
+                trade_mode = #{dto.tradeMode},
+            </if>
+            <if test="dto.location != null and dto.location != ''">
+                location = #{dto.location},
+            </if>
+        </set>
+        WHERE id = #{id}
+    </update>
+    <select id="getCommoditiesByCondition" resultType="com.campusswap.entity.Item"
+            parameterType="com.campusswap.DTO.ItemDto">
+        select * from item
+        <where>
+            <if test="keyword != null and keyword != ''">
+                and (title like concat('%', #{keyword}, '%')
+                or description like concat('%', #{keyword}, '%'))
+            </if>
+            <if test="categoryId != null and categoryId != ''">
+                and category_id IN (SELECT id FROM category WHERE id = #{categoryId} OR parent_id = #{categoryId})
+            </if>
+            <if test="minPrice != null and minPrice != ''">
+                and price &gt; #{minPrice}
+            </if>
+            <if test="maxPrice != null and maxPrice != ''">
+                and price &lt;= #{maxPrice}
+            </if>
+            <if test="condition != null and condition != ''">
+                and `condition` = #{condition}
+            </if>
+            <if test="campus != null and campus != ''">
+                and campus = #{campus}
+            </if>
+            <if test="tradeMode != null and tradeMode != ''">
+                and trade_mode = #{tradeMode}
+            </if>
+            and deleted = 0 and status = 'ON_SALE'
+        </where>
+         <if test="sort != null and sort != ''">
+            order by
+            <choose>
+                <when test="sort == 'price_asc'">
+                    price asc
+                </when>
+                <when test="sort == 'price_desc'">
+                    price desc
+                </when>
+                <when test="sort == 'hot'">
+                    view_count desc
+                </when>
+                <otherwise>
+                    created_at desc
+                </otherwise>
+            </choose>
+        </if>
+    </select>
+    <select id="getMyCommodities" resultType="com.campusswap.entity.Item"
+            parameterType="com.campusswap.DTO.ItemDto">
+        select * from item
+        <where>
+            <if test="userId != null and userId != ''">
+                and seller_id = #{userId}
+            </if>
+            <if test="status != null and status != ''">
+                and status = #{status}
+            </if>
+            and deleted = 0
+        </where>
+    </select>
 </mapper>

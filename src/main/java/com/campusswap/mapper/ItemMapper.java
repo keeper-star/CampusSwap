@@ -1,7 +1,13 @@
 package com.campusswap.mapper;
 
+import com.campusswap.DTO.ItemDto;
+import com.campusswap.DTO.ItemPublishDto;
 import com.campusswap.entity.Item;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.github.pagehelper.Page;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /**
  * <p>
@@ -13,4 +19,18 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
  */
 public interface ItemMapper extends BaseMapper<Item> {
 
+    Page<Item> getCommoditiesByCondition(ItemDto itemDto);
+
+    @Select("SELECT nickname FROM user WHERE id = #{userId}")
+    String getUserNameByUserId(Long userId);
+
+    @Select("SELECT name FROM category WHERE id = #{categoryId}")
+    String getCategoryById(String categoryId);
+
+    int updateCommodityById(@Param("id") Long id, @Param("dto") ItemPublishDto dto);
+
+    Page<Item> getMyCommodities(Long userId, String status);
+
+    @Update("UPDATE item SET favorite_count = favorite_count + #{i} WHERE id = #{itemId} AND favorite_count>0")
+    void updateFavoriteCount(Long itemId, int i);
 }
