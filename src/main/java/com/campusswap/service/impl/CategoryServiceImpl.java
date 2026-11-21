@@ -1,22 +1,23 @@
 package com.campusswap.service.impl;
 
-import com.campusswap.DTO.ItemDto;
+import cn.hutool.json.JSONUtil;
 import com.campusswap.Utils.Result;
 import com.campusswap.VO.CategoryVo;
 import com.campusswap.entity.Category;
-import com.campusswap.entity.Item;
-import com.campusswap.entity.ItemPage;
 import com.campusswap.mapper.CategoryMapper;
 import com.campusswap.service.ICategoryService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.github.pagehelper.Page;
-import com.github.pagehelper.PageHelper;
+import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+
+import static com.campusswap.Utils.RedisConstants.CATEGORY_KEY;
+import static com.campusswap.Utils.RedisConstants.CATEGORY_TIME;
 
 /**
  * <p>
@@ -29,16 +30,24 @@ import java.util.stream.Collectors;
 @Service
 public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> implements ICategoryService {
 
-    @Autowired
-    private CategoryMapper categoryMapper;
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
+
     @Override
     public Result getCategories() {
+
+        String categoryList = stringRedisTemplate.opsForValue().get(CATEGORY_KEY);
+        if (categoryList != null) {
+            List<CategoryVo> list = JSONUtil.toList(categoryList, CategoryVo.class);
+            return Result.ok(list);
+        }
         List<Category> categories = this.lambdaQuery().eq(Category::getStatus, "ENABLED").list();
         List<CategoryVo> categoryVoList = categories.stream().map(category -> {
             CategoryVo categoryVo = new CategoryVo();
             BeanUtils.copyProperties(category, categoryVo);
             return categoryVo;
         }).collect(Collectors.toList());
+        stringRedisTemplate.opsForValue().set(CATEGORY_KEY, JSONUtil.toJsonStr(categoryVoList), CATEGORY_TIME, TimeUnit.MINUTES);
         return Result.ok(categoryVoList);
     }
 

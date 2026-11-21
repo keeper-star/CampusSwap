@@ -1,4 +1,5 @@
 package com.campusswap.service.impl;
+import cn.hutool.json.JSONUtil;
 import com.campusswap.Utils.BaseContext;
 import com.campusswap.Utils.Result;
 import com.campusswap.VO.FavoriteVo;
@@ -13,15 +14,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-
 import java.util.List;
 import java.util.Objects;
-
-import static com.campusswap.Utils.RedisConstants.COMMODITY_KEY;
-import static com.campusswap.Utils.RedisConstants.FAVORITE_KEY;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import static com.campusswap.Utils.RedisConstants.*;
+import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
 
 /**
  * <p>
@@ -46,7 +44,7 @@ public class FavoriteServiceImpl extends ServiceImpl<FavoriteMapper, Favorite> i
     @Transactional
     @Override
     public Result favoriteCommodity(Long commodityId) {
-        Item item = itemMapper.selectById(commodityId);
+        Item item = itemMapper.selectCommodityById(commodityId);
         if (item == null) {
             return Result.fail("商品不存在");
         }
@@ -54,30 +52,42 @@ public class FavoriteServiceImpl extends ServiceImpl<FavoriteMapper, Favorite> i
         if(Objects.equals(stringRedisTemplate.opsForValue().get(FAVORITE_KEY + userId + ":" + commodityId), "1")) {
             return Result.fail("已收藏,请勿重复收藏");
         }
-        Favorite favorite = this.lambdaQuery()
-                .eq(Favorite::getUserId, userId)
-                .eq(Favorite::getItemId, commodityId).one();
-        if (favorite != null && !favorite.getDeleted()) {
-            return Result.fail("已收藏,请勿重复收藏");
+        Favorite favorite = favoriteMapper.selectCommodity(userId, commodityId);
+        boolean countChanged;
+        if (favorite != null ) {
+            if(!favorite.getDeleted()){
+                return Result.fail("已收藏,请勿重复收藏");
+            }
+            else {
+                favorite.setDeleted(false);
+                countChanged = favoriteMapper.updateCommodity(favorite) > 0;
+            }
         }
-        if (favorite == null) {
+        else {
             favorite = new Favorite();
             favorite.setUserId(userId);
             favorite.setItemId(commodityId);
             favorite.setDeleted(false);
-            favoriteMapper.insert(favorite);
-        } else {
-            favorite.setDeleted(false);
-            favoriteMapper.updateById(favorite);
+            countChanged = favoriteMapper.insert(favorite) > 0;
         }
-        itemMapper.updateFavoriteCount(commodityId, 1);
+        // 仅在收藏状态真正翻转时更新计数
+        if (countChanged) {
+            itemMapper.incrementFavoriteCount(commodityId);
+        }
         // 使用事务同步器确保Redis操作在事务提交后执行
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                // 事务提交后再操作Redis，保证只在DB成功后执行
-                stringRedisTemplate.opsForValue().set(FAVORITE_KEY + userId + ":" + commodityId, "1");
-                stringRedisTemplate.delete(COMMODITY_KEY+ commodityId);
+        afterCommit(() -> {
+            // 事务提交后再操作Redis，保证只在DB成功后执行
+            stringRedisTemplate.opsForValue().set(FAVORITE_KEY + userId + ":" + commodityId, "1");
+            stringRedisTemplate.delete(COMMODITY_KEY+ commodityId);
+            // 同步清理商品列表缓存，避免 favoriteCount 读写不一致
+            Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + "*:p*:s*");
+            if (listKeys != null && !listKeys.isEmpty()) {
+                stringRedisTemplate.delete(listKeys);
+            }
+            // 同步清理收藏列表缓存，保证收藏页立即反映变化
+            Set<String> favoriteListKeys = stringRedisTemplate.keys(FAVORITE_KEY + userId + ":p*:s*");
+            if (favoriteListKeys != null && !favoriteListKeys.isEmpty()) {
+                stringRedisTemplate.delete(favoriteListKeys);
             }
         });
         return Result.ok();
@@ -89,25 +99,38 @@ public class FavoriteServiceImpl extends ServiceImpl<FavoriteMapper, Favorite> i
     @Transactional
     @Override
     public Result cancelFavoriteCommodity(Long commodityId) {
+        Item item = itemMapper.selectCommodityById(commodityId);
+        if (item == null) {
+            return Result.fail("商品不存在");
+        }
         Long userId = BaseContext.getUserId();
-        Favorite favorite = this.lambdaQuery()
-                .eq(Favorite::getUserId, userId)
-                .eq(Favorite::getItemId, commodityId)
-                .eq(Favorite::getDeleted, false).one();
+        Favorite favorite = favoriteMapper.selectCommodity(userId, commodityId);
         if (favorite == null) {
             return Result.fail("未收藏,无法取消收藏");
         }
-        favoriteMapper.deleteById(favorite.getId());
-        itemMapper.updateFavoriteCount(commodityId, -1);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                // 事务提交后再操作Redis，保证只在DB成功后执行
-                stringRedisTemplate.delete(FAVORITE_KEY + userId + ":" + commodityId);
-                stringRedisTemplate.delete(COMMODITY_KEY+ commodityId);
+        if(favorite.getDeleted()){
+            return Result.fail("已取消收藏");
+        }
+        favorite.setDeleted(true);
+        // 仅在取消状态真正生效时更新计数
+        if (favoriteMapper.updateCommodity(favorite) > 0) {
+            itemMapper.decrementFavoriteCount(commodityId);
+        }
+        afterCommit(()->{
+           // 事务提交后再操作Redis，保证只在DB成功后执行
+            // Redis不解析通配符，先取实际键集合再删除（覆盖收藏标记与收藏列表缓存）
+            Set<String> favoriteKeys = stringRedisTemplate.keys(FAVORITE_KEY + userId + ":*");
+            if (favoriteKeys != null && !favoriteKeys.isEmpty()) {
+                stringRedisTemplate.delete(favoriteKeys);
             }
-        });
-        return Result.ok();
+            stringRedisTemplate.delete(COMMODITY_KEY+ commodityId);
+           // 同步清理商品列表缓存，避免 favoriteCount 读写不一致
+           Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + "*:p*:s*");
+           if (listKeys != null && !listKeys.isEmpty()) {
+               stringRedisTemplate.delete(listKeys);
+           }
+       });
+       return Result.ok();
     }
 
     /**
@@ -115,9 +138,25 @@ public class FavoriteServiceImpl extends ServiceImpl<FavoriteMapper, Favorite> i
      */
     @Override
     public Result getFavoriteCommodities(Integer page, Integer size) {
+        page=page==null?1:page;
+        size=size==null?10:size;
         Long userId = BaseContext.getUserId();
+        String cacheKey = FAVORITE_KEY + userId + ":p" + page + ":s" + size;
+        String commoditiesJson = stringRedisTemplate.opsForValue().get(cacheKey);
+        if (commoditiesJson != null) {
+            List<FavoriteVo> favoriteVos = JSONUtil.toList(commoditiesJson, FavoriteVo.class);
+            return Result.ok(favoriteVos);
+        }
         PageHelper.startPage(page, size);
         List<FavoriteVo> favoriteVos = favoriteMapper.getFavoriteCommodities(userId);
+        // 填充收藏商品列表中的 favoriteCount 字段
+        favoriteVos.forEach(favoriteVo -> {
+            favoriteVo.setFavoriteCount(itemMapper.getFavoriteCount(favoriteVo.getItemId()));
+        });
+        // 缓存收藏商品列表
+        afterCommit(() -> {
+            stringRedisTemplate.opsForValue().set(cacheKey, JSONUtil.toJsonStr(favoriteVos), FAVORITE_TIME, TimeUnit.MINUTES);
+        });
         return Result.ok(favoriteVos);
     }
 }

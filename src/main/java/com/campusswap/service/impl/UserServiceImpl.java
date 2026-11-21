@@ -17,8 +17,10 @@ import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import static com.campusswap.Utils.RedisConstants.*;
+import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
 import static java.util.concurrent.TimeUnit.MINUTES;
 
 @Service
@@ -142,6 +144,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
      * @return
      */
 
+    @Transactional
     @Override
     public Result updateUserInfo(UpdateUserDTO updateUserDTO) {
         Long userId = BaseContext.getUserId();
@@ -169,8 +172,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (!updateSuccess) {
             return Result.fail("修改失败");
         }
-        evictUserCache(oldUser);
-
+        //   事务提交后执行，确保缓存更新
+        afterCommit(() -> {
+                    evictUserCache(oldUser);
+        });
         User updatedUser = this.getById(userId);
         UpdateUserInfoVo vo = new UpdateUserInfoVo();
         BeanUtils.copyProperties(updatedUser, vo);

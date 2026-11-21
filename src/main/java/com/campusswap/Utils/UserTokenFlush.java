@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import java.util.concurrent.TimeUnit;
 
 import static com.campusswap.Utils.RedisConstants.TOKEN_KEY;
+import static com.campusswap.Utils.RedisConstants.TOKEN_TIME;
 
 @Component
 public class UserTokenFlush implements HandlerInterceptor {
@@ -29,7 +30,7 @@ public class UserTokenFlush implements HandlerInterceptor {
                 BaseContext.saveToken(token);
 
                 // ④ 续期（key 方向正确了）
-                stringRedisTemplate.expire(TOKEN_KEY + token, 1, TimeUnit.HOURS);
+                stringRedisTemplate.expire(TOKEN_KEY + token, TOKEN_TIME, TimeUnit.MINUTES);
             }
         }
         return true;

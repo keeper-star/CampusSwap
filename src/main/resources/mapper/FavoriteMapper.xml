@@ -12,7 +12,7 @@
             <if test="userId != null">
                 f.user_id = #{userId}
             </if>
-            AND f.deleted = 0
+            AND f.deleted = false
         </where>
     </select>
 </mapper>

@@ -1,6 +1,5 @@
 package com.campusswap.Utils;
 import com.aliyun.oss.OSS;
-import com.aliyun.oss.OSSClientBuilder;
 import org.springframework.web.multipart.MultipartFile;
 
 public class OssUtil {
@@ -39,10 +38,16 @@ public class OssUtil {
         return "jpg".equals(ext) ? "image/jpeg" : "image/" + ext;
     }
 
-    public static void deleteOssFile(String bucket, String endpoint, String accessKeyId, String accessKeySecret, String url) {
-        String key = url.substring(url.indexOf("com/") + 4);
-        OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
+    public static void deleteOssFile(OSS ossClient, String bucket, String endpoint, String url) {
+        String strippedEndpoint = endpoint.replaceFirst("^https?://", "");
+        String prefix = "https://" + bucket + "." + strippedEndpoint + "/";
+        if (url == null || !url.startsWith(prefix)) {
+            throw new IllegalArgumentException("无效的OSS文件URL: " + url);
+        }
+        String key = url.substring(prefix.length());
+        if (key.contains("..")) {
+            throw new IllegalArgumentException("非法的文件路径: " + key);
+        }
         ossClient.deleteObject(bucket, key);
-        ossClient.shutdown();
     }
 }

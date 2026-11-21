@@ -40,8 +40,8 @@ public class FavoriteController {
      * 获取收藏的商品列表
      */
     @GetMapping("/users/me/favorites")
-    public Result getFavoriteCommodities(@RequestParam(required = false) Integer page,
-                                         @RequestParam(required = false) Integer size) {
+    public Result getFavoriteCommodities(@RequestParam(defaultValue = "1") Integer page,
+                                         @RequestParam(defaultValue = "10") Integer size) {
         return favoriteService.getFavoriteCommodities(page, size);
     }
 

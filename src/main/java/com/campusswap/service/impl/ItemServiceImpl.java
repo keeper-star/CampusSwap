@@ -18,7 +18,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
-import com.github.pagehelper.PageInfo;
+import com.aliyun.oss.OSS;
 import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,14 +26,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.campusswap.Utils.RedisConstants.*;
+import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
 
 @Service
 public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements IItemService {
@@ -49,11 +48,8 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
     @Value("${spring.oss.endpoint}")
     private String ossEndpoint;
 
-    @Value("${spring.oss.access-key-id}")
-    private String ossAccessKeyId;
-
-    @Value("${spring.oss.access-key-secret}")
-    private String ossAccessKeySecret;
+    @Resource
+    private OSS ossClient;
 
     @Autowired
     private UserMapper userMapper;
@@ -66,6 +62,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
 
     /**
      * 根据条件查询商品列表
+     *
      * @param itemDto
      * @return
      */
@@ -75,35 +72,24 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         int page = itemDto.getPage() == null ? 1 : itemDto.getPage();
         int size = itemDto.getSize() == null ? 12 : itemDto.getSize();
 
-        // ① ✅ 统一构造包含完整查询条件的缓存 Key
-        String categoryId = itemDto.getCategoryId() == null ? "all" : itemDto.getCategoryId();
-        String cacheKey = COMMODITY_KEY + categoryId + ":p" + page + ":s" + size;
-
-        // ② Redis 查询
-        String itemsJson = stringRedisTemplate.opsForValue().get(cacheKey);
-        List<Item> itemsList = JSONUtil.toList(itemsJson, Item.class);
-        if (itemsList != null && !itemsList.isEmpty()) {
-            long total = new PageInfo<>(itemsList).getTotal();
-            return Result.ok(itemsList, total);
-        }
-
-        // ③ ✅ PageHelper 在 Redis 未命中之后
         PageHelper.startPage(page, size);
 
         // ④ DB 查询 + 填充
         Page<Item> items = itemMapper.getCommoditiesByCondition(itemDto);
         fillImages(items);
         fillSellers(items);
-        long total = new PageInfo<>(items).getTotal();
+        long total = items.getTotal();
 
-        // ⑤ ✅ 写缓存（Key 和 ① 完全一致，加 TTL）
-        stringRedisTemplate.opsForValue().set(cacheKey, JSONUtil.toJsonStr(items), COMMODITY_TIME, TimeUnit.MINUTES);
-
+        // ⑤ ✅ 写缓存（records + total 一起存，保证分页 total 准确）
+        Map<String, Object> pageResult = new HashMap<>();
+        pageResult.put("records", items);
+        pageResult.put("total", total);
         return Result.ok(items, total);
     }
 
     /**
      * 根据id获取商品详情
+     *
      * @param id
      * @return
      */
@@ -112,14 +98,13 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         String cacheKey = COMMODITY_KEY + id;
         // 从缓存中查询商品详情
         String itemJson = stringRedisTemplate.opsForValue().get(cacheKey);
-        Item item=null;
-        if(itemJson != null) {
+        Item item = null;
+        if (itemJson != null) {
             item = JSONUtil.toBean(itemJson, Item.class);
-        }
-        else {
+        } else {
             // 如果缓存中不存在，则从数据库中查询
             item = this.lambdaQuery().eq(Item::getId, id).eq(Item::getDeleted, 0).one();
-            if(item == null) {
+            if (item == null) {
                 return Result.fail("商品不存在");
             }
             List<Item> list = new ArrayList<>();
@@ -137,20 +122,29 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         }
         String favoriteKey = FAVORITE_KEY + userId + ":" + id;
         String isFavorite = stringRedisTemplate.opsForValue().get(favoriteKey);
-        if("1".equals(isFavorite)){
-            item.setFavorited(true);
-        }
-        else if ("0".equals(isFavorite)) {
-            item.setFavorited(false);     // ✅ 否定标记短路，不查 DB
-        }else {
+        if ("1".equals(isFavorite)) {
+            // 正标记也回查 DB，避免标记与库不一致时出现“已收藏但收藏数 0”
             boolean exists = favoriteMapper.exists(new LambdaQueryWrapper<Favorite>()
                     .eq(Favorite::getUserId, userId)
                     .eq(Favorite::getItemId, id)
                     .eq(Favorite::getDeleted, false));
-            if(exists){
+            if (exists) {
+                item.setFavorited(true);
+            } else {
+                item.setFavorited(false);
+                stringRedisTemplate.opsForValue().set(favoriteKey, "0");
+            }
+        } else if ("0".equals(isFavorite)) {
+            item.setFavorited(false);     // ✅ 否定标记短路，不查 DB
+        } else {
+            boolean exists = favoriteMapper.exists(new LambdaQueryWrapper<Favorite>()
+                    .eq(Favorite::getUserId, userId)
+                    .eq(Favorite::getItemId, id)
+                    .eq(Favorite::getDeleted, false));
+            if (exists) {
                 item.setFavorited(true);
                 stringRedisTemplate.opsForValue().set(favoriteKey, "1");
-            }else {
+            } else {
                 item.setFavorited(false);
                 stringRedisTemplate.opsForValue().set(favoriteKey, "0");
             }
@@ -160,6 +154,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
 
     /**
      * 发布商品
+     *
      * @param itemPublishDto
      * @return
      */
@@ -205,7 +200,10 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         this.save(item);
         afterCommit(() -> {
             stringRedisTemplate.opsForValue().set(COMMODITY_KEY + item.getId(), JSONUtil.toJsonStr(item), COMMODITY_TIME, TimeUnit.MINUTES);
-            stringRedisTemplate.delete(MY_COMMODITY_KEY + userId + ":*");
+            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + userId + ":*");
+            if (myCommodityKeys != null && !myCommodityKeys.isEmpty()) {
+                stringRedisTemplate.delete(myCommodityKeys);
+            }
             Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + item.getCategoryId() + ":*");
             if (listKeys != null && !listKeys.isEmpty()) {
                 stringRedisTemplate.delete(listKeys);
@@ -235,6 +233,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
 
     /**
      * 更新商品
+     *
      * @param id
      * @param itemPublishDto
      * @return
@@ -247,6 +246,9 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         // 校验商品是否存在
         if (item == null) {
             return Result.fail("商品不存在");
+        }
+        if(!item.getSellerId().equals(userId)){
+            return Result.fail("无权限更新");
         }
         // 更新商品信息
         itemMapper.updateCommodityById(id, itemPublishDto);
@@ -275,17 +277,20 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         this.lambdaUpdate().eq(Item::getId, id).set(Item::getCoverUrl, images.get(0)).update();
 
         // 构建返回结果对象
-        item=this.getById(id);
+        item = this.getById(id);
         Long categoryId = item.getCategoryId(); // 获取商品分类ID
         UpdateItemVo updateItemVo = new UpdateItemVo();
         BeanUtils.copyProperties(item, updateItemVo);
 
         afterCommit(() -> {
             for (ItemImage oldImg : oldImages) {
-                OssUtil.deleteOssFile(ossBucket, ossEndpoint, ossAccessKeyId, ossAccessKeySecret, oldImg.getUrl());
+                OssUtil.deleteOssFile(ossClient, ossBucket, ossEndpoint, oldImg.getUrl());
             }
             stringRedisTemplate.delete(COMMODITY_KEY + id);
-            stringRedisTemplate.delete(MY_COMMODITY_KEY + userId + ":*");
+            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + userId + ":*");
+            if (myCommodityKeys != null && !myCommodityKeys.isEmpty()) {
+                stringRedisTemplate.delete(myCommodityKeys);
+            }
             Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + categoryId + ":*");
             if (listKeys != null && !listKeys.isEmpty()) {
                 stringRedisTemplate.delete(listKeys);
@@ -296,6 +301,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
 
     /**
      * 更新商品状态
+     *
      * @param id
      * @return
      */
@@ -307,6 +313,9 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         Item item = this.getById(id);
         if (item == null) {
             return Result.fail("商品不存在");
+        }
+        if(!item.getSellerId().equals(userId)){
+            return Result.fail("无权限更新状态");
         }
         // 校验状态值
         switch (status) {
@@ -321,7 +330,10 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         this.lambdaUpdate().eq(Item::getId, id).set(Item::getStatus, status).update();
         afterCommit(() -> {
             stringRedisTemplate.delete(COMMODITY_KEY + id);
-            stringRedisTemplate.delete(MY_COMMODITY_KEY + userId + ":*");
+            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + userId + ":*");
+            if (myCommodityKeys != null && !myCommodityKeys.isEmpty()) {
+                stringRedisTemplate.delete(myCommodityKeys);
+            }
             Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + item.getCategoryId() + ":*");
             if (listKeys != null && !listKeys.isEmpty()) {
                 stringRedisTemplate.delete(listKeys);
@@ -332,6 +344,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
 
     /**
      * 删除商品
+     *
      * @param id
      * @return
      */
@@ -343,7 +356,6 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         }
         Long userId = BaseContext.getUserId();
         long idLong = id.longValue();
-
         Item item = this.lambdaQuery()
                 .eq(Item::getId, idLong)
                 .eq(Item::getDeleted, false)
@@ -351,7 +363,9 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         if (item == null) {
             return Result.fail("商品不存在");
         }
-
+        if(!item.getSellerId().equals(userId)){
+            return Result.fail("无权限删除");
+        }
         List<String> imageUrls = itemImageMapper.selectList(
                 new LambdaQueryWrapper<ItemImage>()
                         .eq(ItemImage::getItemId, idLong)
@@ -373,11 +387,13 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         Long categoryId = item.getCategoryId();
         afterCommit(() -> {
             for (String url : imageUrls) {
-                OssUtil.deleteOssFile(ossBucket, ossEndpoint,
-                        ossAccessKeyId, ossAccessKeySecret, url);
+                OssUtil.deleteOssFile(ossClient, ossBucket, ossEndpoint, url);
             }
             stringRedisTemplate.delete(COMMODITY_KEY + idLong);
-            stringRedisTemplate.delete(MY_COMMODITY_KEY + userId + ":*");
+            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + userId + ":*");
+            if (myCommodityKeys != null && !myCommodityKeys.isEmpty()) {
+                stringRedisTemplate.delete(myCommodityKeys);
+            }
             Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + categoryId + ":*");
             if (listKeys != null && !listKeys.isEmpty()) {
                 stringRedisTemplate.delete(listKeys);
@@ -395,28 +411,36 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
      */
     @Override
     public Result getMyCommodities(String status, Integer page, Integer size) {
+        page = page != null ? page : 1;
+        size = size != null ? size : 10;
         Long userId = BaseContext.getUserId();
         String cacheKey = MY_COMMODITY_KEY + userId + ":" + status + ":p" + page + ":s" + size;
-        String commoditiesJson = stringRedisTemplate.opsForValue().get(cacheKey);
-        if (commoditiesJson != null) {
-            List<Item> items = JSONUtil.toList(commoditiesJson, Item.class);
+        String pageJson = stringRedisTemplate.opsForValue().get(cacheKey);
+        if (pageJson != null) {
+            Map<?, ?> map = JSONUtil.toBean(pageJson, Map.class);
+            @SuppressWarnings("unchecked")
+            List<Item> items = JSONUtil.toList((String) JSONUtil.toJsonStr(map.get("records")), Item.class);
+            long total = ((Number) map.get("total")).longValue();
             fillImages(items);
-            return Result.ok(items, new PageInfo<>(items).getTotal());
+            return Result.ok(items, total);
         }
         PageHelper.startPage(page, size);
         Page<Item> items = itemMapper.getMyCommodities(userId, status);
-        if(items == null)
-        {
+        if (items == null) {
             return Result.fail("无上架商品");
         }
-        long total = new PageInfo<>(items).getTotal();
+        long total = items.getTotal();
         fillImages(items);
-        stringRedisTemplate.opsForValue().set(cacheKey, JSONUtil.toJsonStr(items), COMMODITY_TIME, TimeUnit.MINUTES);
+        Map<String, Object> pageResult = new HashMap<>();
+        pageResult.put("records", items);
+        pageResult.put("total", total);
+        stringRedisTemplate.opsForValue().set(cacheKey, JSONUtil.toJsonStr(pageResult), COMMODITY_TIME, TimeUnit.MINUTES);
         return Result.ok(items, total);
     }
 
     /**
      * 根据商品列表填充图片信息
+     *
      * @param items
      */
     private void fillImages(List<Item> items) {
@@ -448,6 +472,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
 
     /**
      * 批量填充卖家昵称与头像
+     *
      * @param items
      */
     private void fillSellers(List<Item> items) {
@@ -470,16 +495,4 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         }
     }
 
-    /**
-     * 在事务提交后执行
-     * @param action
-     */
-    private void afterCommit(Runnable action) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                action.run();
-            }
-        });
-    }
 }

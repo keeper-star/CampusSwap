@@ -3,6 +3,8 @@ package com.campusswap.mapper;
 import com.campusswap.VO.FavoriteVo;
 import com.campusswap.entity.Favorite;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -17,4 +19,10 @@ import java.util.List;
 public interface FavoriteMapper extends BaseMapper<Favorite> {
 
     List<FavoriteVo> getFavoriteCommodities(Long userId);
+
+    @Select("SELECT * FROM favorite WHERE user_id = #{userId} AND item_id = #{commodityId}")
+    Favorite selectCommodity(Long userId, Long commodityId);
+
+    @Update("UPDATE favorite SET deleted = #{deleted} WHERE id = #{id}")
+    int updateCommodity(Favorite favorite);
 }

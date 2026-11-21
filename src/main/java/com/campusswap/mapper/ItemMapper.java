@@ -31,6 +31,16 @@ public interface ItemMapper extends BaseMapper<Item> {
 
     Page<Item> getMyCommodities(Long userId, String status);
 
-    @Update("UPDATE item SET favorite_count = favorite_count + #{i} WHERE id = #{itemId} AND favorite_count>0")
-    void updateFavoriteCount(Long itemId, int i);
+    @Update("UPDATE item SET favorite_count = favorite_count + 1 WHERE id= #{itemId} AND deleted = false")
+    int incrementFavoriteCount(Long itemId);
+
+    @Update("UPDATE item SET favorite_count = GREATEST(favorite_count - 1, 0) WHERE id= #{itemId} AND deleted = false")
+    int decrementFavoriteCount(Long itemId);
+
+    @Select("SELECT favorite_count FROM item WHERE id = #{itemId}")
+    Long getFavoriteCount(Long itemId);
+
+    @Select("SELECT * FROM item WHERE id = #{commodityId}")
+    Item selectCommodityById(Long commodityId);
+
 }
