@@ -93,4 +93,25 @@
             and deleted = 0
         </where>
     </select>
+
+    <update id="batchRestoreStatus">
+        UPDATE item
+        SET status = 'ON_SALE',
+            updated_at = NOW()
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <update id="batchRestoreStatusCompleted">
+        UPDATE item
+        SET status = 'SOLD',
+            sold_at = NOW(),
+            updated_at = NOW()
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
 </mapper>

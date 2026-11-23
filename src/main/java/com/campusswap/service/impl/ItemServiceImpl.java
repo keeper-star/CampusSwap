@@ -12,6 +12,7 @@ import com.campusswap.entity.*;
 import com.campusswap.mapper.FavoriteMapper;
 import com.campusswap.mapper.ItemImageMapper;
 import com.campusswap.mapper.ItemMapper;
+import com.campusswap.mapper.TradeOrderMapper;
 import com.campusswap.mapper.UserMapper;
 import com.campusswap.service.IItemService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -59,6 +60,9 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
 
     @Autowired
     private FavoriteMapper favoriteMapper;
+
+    @Autowired
+    private TradeOrderMapper tradeOrderMapper;
 
     /**
      * 根据条件查询商品列表
@@ -114,6 +118,12 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
             stringRedisTemplate.opsForValue().set(cacheKey, JSONUtil.toJsonStr(item), COMMODITY_TIME, TimeUnit.MINUTES);
         }
 
+        // 分类名称与进行中订单不写入缓存：订单状态随时变化，需按请求实时计算
+        if (item.getCategoryId() != null) {
+            item.setCategoryName(itemMapper.getCategoryById(String.valueOf(item.getCategoryId())));
+        }
+        item.setActiveOrderId(tradeOrderMapper.selectActiveOrderId(item.getId()));
+
         //收藏状态
         Long userId = BaseContext.getUserId();
         if (userId == null) {
@@ -143,10 +153,10 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
                     .eq(Favorite::getDeleted, false));
             if (exists) {
                 item.setFavorited(true);
-                stringRedisTemplate.opsForValue().set(favoriteKey, "1");
+                stringRedisTemplate.opsForValue().set(favoriteKey, "1", FAVORITE_TIME, TimeUnit.MINUTES);
             } else {
                 item.setFavorited(false);
-                stringRedisTemplate.opsForValue().set(favoriteKey, "0");
+                stringRedisTemplate.opsForValue().set(favoriteKey, "0", FAVORITE_TIME, TimeUnit.MINUTES);
             }
         }
         return Result.ok(item);
@@ -228,6 +238,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         vo.setImages(images);
         BeanUtils.copyProperties(itemPublishDto, vo);
         vo.setCoverUrl(coverUrl);
+        vo.setId(item.getId());
         return Result.ok(vo);
     }
 

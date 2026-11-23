@@ -10,8 +10,13 @@ import com.campusswap.Utils.BaseContext;
 import com.campusswap.Utils.Result;
 import com.campusswap.VO.*;
 import com.campusswap.entity.User;
+import com.campusswap.entity.Item;
+import com.campusswap.entity.TradeOrder;
+import com.campusswap.mapper.ItemMapper;
+import com.campusswap.mapper.TradeOrderMapper;
 import com.campusswap.mapper.UserMapper;
 import com.campusswap.service.IUserService;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
@@ -28,6 +33,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Resource
     private StringRedisTemplate stringRedisTemplate;
+
+    @Resource
+    private ItemMapper itemMapper;
+
+    @Resource
+    private TradeOrderMapper tradeOrderMapper;
 
     /**
      * 用户登录
@@ -195,6 +206,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         }
         OtherUserInfoVo vo = new OtherUserInfoVo();
         BeanUtils.copyProperties(user, vo);
+        // 按该用户作为卖家统计在售商品数与已完成订单数
+        vo.setOnSaleCount(itemMapper.selectCount(new LambdaQueryWrapper<Item>()
+                .eq(Item::getSellerId, userId)
+                .eq(Item::getStatus, "ON_SALE")));
+        vo.setSoldCount(tradeOrderMapper.selectCount(new LambdaQueryWrapper<TradeOrder>()
+                .eq(TradeOrder::getSellerId, userId)
+                .eq(TradeOrder::getStatus, "COMPLETED")));
         return Result.ok(vo);
     }
 

@@ -10,5 +10,5 @@ public class RedisConstants {
     public static final Long COMMODITY_TIME =30L;
     public static final String CATEGORY_KEY="category:";
     public static final Long CATEGORY_TIME = 30L;
-    public static final Long FAVORITE_TIME = 10L;
+    public static final Long FAVORITE_TIME = 30L;
 }

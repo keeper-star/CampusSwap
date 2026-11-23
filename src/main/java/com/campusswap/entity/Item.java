@@ -48,6 +48,14 @@ public class Item implements Serializable {
     @ApiModelProperty(value = "卖家昵称")
     private String sellerNickname;
 
+    @TableField(exist = false)
+    @ApiModelProperty(value = "分类名称")
+    private String categoryName;
+
+    @TableField(exist = false)
+    @ApiModelProperty(value = "当前进行中的订单 ID，无则为空")
+    private Long activeOrderId;
+
     @ApiModelProperty(value = "分类 ID")
     private Long categoryId;
 

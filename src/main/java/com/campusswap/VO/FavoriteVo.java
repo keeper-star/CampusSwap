@@ -24,5 +24,6 @@ public class FavoriteVo {
     @ApiModelProperty(value = "创建时间")
     private LocalDateTime createdAt;
     private String nickname;
+    private String sellerNickname;
     private Long favoriteCount;
 }

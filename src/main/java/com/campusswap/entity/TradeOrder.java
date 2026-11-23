@@ -1,9 +1,9 @@
 package com.campusswap.entity;
 
 import java.math.BigDecimal;
-import com.baomidou.mybatisplus.annotation.TableName;
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
+
+import com.baomidou.mybatisplus.annotation.*;
+
 import java.time.LocalDateTime;
 import java.io.Serializable;
 import io.swagger.annotations.ApiModel;
@@ -42,14 +42,36 @@ public class TradeOrder implements Serializable {
     @ApiModelProperty(value = "买家用户 ID")
     private Long buyerId;
 
+    @TableField(exist = false)
+    @ApiModelProperty(value = "买家用户名称（冗余，便于查询）")
+    private String buyerNickname;
+
     @ApiModelProperty(value = "卖家用户 ID（冗余，便于查询）")
     private Long sellerId;
 
-    @ApiModelProperty(value = "商品标题快照")
-    private String itemTitle;
+    @TableField(exist = false)
+    @ApiModelProperty(value = "卖家用户名称（冗余，便于查询）")
+    private String sellerNickname;
 
+    @TableField(exist = false)
+    @ApiModelProperty(value = "商品角色快照")
+    private String role;
+
+    @TableField(exist = false)
+    @ApiModelProperty(value = "商品 ID（与 itemId 同值，供前端统一读取）")
+    private Long commodityId;
+
+    @TableField(exist = false)
+    @ApiModelProperty(value = "交易方式：MEETUP 面交 / DELIVERY 校内送达")
+    private String tradeMode;
+
+    @TableField("item_title")
+    @ApiModelProperty(value = "商品标题快照")
+    private String commodityTitle;
+
+    @TableField("item_cover")
     @ApiModelProperty(value = "商品封面快照")
-    private String itemCover;
+    private String commodityCover;
 
     @ApiModelProperty(value = "成交价快照（元）")
     private BigDecimal price;
@@ -57,8 +79,9 @@ public class TradeOrder implements Serializable {
     @ApiModelProperty(value = "状态：PENDING_SELLER/AGREED/DELIVERED/COMPLETED/CANCELLED/REJECTED/EXPIRED/DISPUTED")
     private String status;
 
+    @TableField("buyer_message")
     @ApiModelProperty(value = "买家留言")
-    private String buyerMessage;
+    private String remark;
 
     @ApiModelProperty(value = "约定交付时间")
     private LocalDateTime agreeTime;
@@ -84,6 +107,7 @@ public class TradeOrder implements Serializable {
     @ApiModelProperty(value = "完成时间")
     private LocalDateTime completedAt;
 
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     @ApiModelProperty(value = "进行中订单标记：1 进行中，NULL 终态；配合唯一索引防重复下单")
     private Integer activeFlag;
 

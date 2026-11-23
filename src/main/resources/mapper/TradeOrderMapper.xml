@@ -2,4 +2,37 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusswap.mapper.TradeOrderMapper">
 
+    <select id="getByCondition" resultType="com.campusswap.entity.TradeOrder"
+            parameterType="com.campusswap.entity.TradeOrder">
+        select b.nickname as buyerNickname, s.nickname as sellerNickname, t.*,
+               t.item_title as commodityTitle,
+               t.item_cover as commodityCover,
+               t.buyer_message as remark
+        from trade_order t
+            left join `user` b on t.buyer_id = b.id
+            left join `user` s on t.seller_id = s.id
+        where t.id = #{id}
+    </select>
+
+    <update id="batchCancelOrder">
+        UPDATE trade_order
+        SET status = 'CANCELLED',
+            cancel_reason = #{reason},
+            cancel_by = 'SYSTEM',
+            updated_at = NOW()
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+    <update id="batchCancelOrderCompleted">
+        UPDATE trade_order
+        SET status = 'COMPLETED',
+            completed_at = NOW(),
+            updated_at = NOW()
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
 </mapper>

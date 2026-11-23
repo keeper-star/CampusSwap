@@ -25,4 +25,5 @@ public interface FavoriteMapper extends BaseMapper<Favorite> {
 
     @Update("UPDATE favorite SET deleted = #{deleted} WHERE id = #{id}")
     int updateCommodity(Favorite favorite);
+
 }
