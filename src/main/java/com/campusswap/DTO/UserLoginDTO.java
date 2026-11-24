@@ -13,7 +13,7 @@ public class UserLoginDTO {
    @ApiModelProperty(value = "昵称，唯一，需通过敏感词校验")
    private String nickname;
 
-   @ApiModelProperty(value = "BCrypt 密码哈希")
+   @ApiModelProperty(value = "用户哈希后的密码")
    private String passwordHash;
 
 }

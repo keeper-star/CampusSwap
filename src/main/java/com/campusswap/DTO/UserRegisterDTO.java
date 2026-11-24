@@ -16,7 +16,7 @@ public class UserRegisterDTO  {
    @ApiModelProperty(value = "手机号，可选，默认不公开")
    private String phone;
 
-   @ApiModelProperty(value = "BCrypt 密码哈希")
+   @ApiModelProperty(value = "用户哈希后的密码")
    private String passwordHash;
 
    @ApiModelProperty(value = "校区")

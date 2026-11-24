@@ -4,6 +4,7 @@ import com.campusswap.DTO.TradeOrderDto;
 import com.campusswap.Utils.BaseContext;
 import com.campusswap.Utils.OrderIdUtil;
 import com.campusswap.Utils.Result;
+import com.campusswap.Utils.TransactionAfterCommitUtil;
 import com.campusswap.VO.OrderPageVo;
 import com.campusswap.VO.PayVo;
 import com.campusswap.VO.TradeOrderVo;
@@ -17,12 +18,16 @@ import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
+
+import static com.campusswap.Utils.RedisConstants.*;
 
 /**
  * <p>
@@ -40,6 +45,9 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
 
     @Autowired
     private TradeOrderMapper tradeOrderMapper;
+
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
 
     /**
      * 创建订单
@@ -87,6 +95,7 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         tradeOrder.setRole("buyer");
         tradeOrderMapper.insert(tradeOrder);
         tradeOrderVo.setId(tradeOrder.getId());
+        deleteRedisData(tradeOrder);
         return Result.ok(tradeOrderVo);
     }
 
@@ -138,29 +147,22 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         // 执行分页查询
         Page<TradeOrder> tradeOrdersList = (Page<TradeOrder>) queryWrapper.orderByDesc(TradeOrder::getCreatedAt).list();
         long total = tradeOrdersList.getTotal();
-        List<OrderPageVo> orderPageVoList = tradeOrdersList.stream().map(tradeOrder -> {
-            String status1 = tradeOrder.getStatus();
+        List<Long> tradeIdList = tradeOrdersList.stream().map(tradeOrder -> {
+            Long tradeId = tradeOrder.getId();
+            return tradeId;
+        }).toList();
+        List <TradeOrder> tradeOrderList = tradeOrderMapper.getByCondition(tradeIdList);
+        List<OrderPageVo> orderPageVoList = tradeOrderList.stream().map(tradeOrder -> {
+            OrderPageVo orderPageVo = new OrderPageVo();
+            BeanUtils.copyProperties(tradeOrder, orderPageVo);
+            String status1 = orderPageVo.getStatus();
             status1 = switch (status1) {
                 case "PENDING_SELLER" -> "PENDING_PAYMENT";
                 case "AGREED" -> "PENDING_SHIP";
                 case "DELIVERED" -> "PAID";
                 default -> status1;
             };
-            OrderPageVo orderPageVo = new OrderPageVo();
-            BeanUtils.copyProperties(tradeOrder, orderPageVo);
-            orderPageVo.setBuyerId(tradeOrder.getBuyerId());
-            orderPageVo.setCommodityCover(tradeOrder.getCommodityCover());
-            orderPageVo.setCreatedAt(tradeOrder.getCreatedAt() == null ? null : tradeOrder.getCreatedAt().toString());
-            orderPageVo.setCompletedAt(tradeOrder.getCompletedAt() == null ? null : tradeOrder.getCompletedAt().toString());
-            orderPageVo.setCancelReason(tradeOrder.getCancelReason());
-            orderPageVo.setExpireAt(tradeOrder.getCreatedAt() == null ? null : tradeOrder.getCreatedAt().plusMinutes(30).toString());
             orderPageVo.setStatus(status1);
-            orderPageVo.setCommodityId(tradeOrder.getItemId());
-            orderPageVo.setCommodityTitle(tradeOrder.getCommodityTitle());
-            TradeOrder tradeOrder1 = tradeOrderMapper.getByCondition(tradeOrder);
-            orderPageVo.setBuyerNickname(tradeOrder1.getBuyerNickname());
-            orderPageVo.setSellerNickname(tradeOrder1.getSellerNickname());
-            orderPageVo.setAgreePlace(tradeOrder1.getAgreePlace());
             return orderPageVo;
         }).toList();
         return Result.ok(orderPageVoList,total);
@@ -171,18 +173,18 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
      */
     @Override
     public Result getOrderDetail(Integer orderId) {
-        TradeOrder tradeOrder = tradeOrderMapper.selectById(orderId);
-        if (tradeOrder == null) {
+        List<Long> tradeIdList = List.of((long) orderId);
+        TradeOrder tradeOrderByCondition = tradeOrderMapper.getByCondition(tradeIdList).get(0);
+        if (tradeOrderByCondition == null) {
             return Result.fail("订单不存在");
         }
-        String status1 = tradeOrder.getStatus();
+        String status1 = tradeOrderByCondition.getStatus();
         status1 = switch (status1) {
             case "PENDING_SELLER" -> "PENDING_PAYMENT";
             case "AGREED" -> "PENDING_SHIP";
             case "DELIVERED" -> "PAID";
             default -> status1;
         };
-        TradeOrder tradeOrderByCondition = tradeOrderMapper.getByCondition(tradeOrder);
         tradeOrderByCondition.setCommodityId(tradeOrderByCondition.getItemId());
         Item detailItem = itemMapper.selectById(tradeOrderByCondition.getItemId());
         if (detailItem != null) {
@@ -195,6 +197,7 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
     /**
      * 模拟支付订单
      */
+    @Transactional
     @Override
     public Result payOrder(Integer orderId) {
         
@@ -217,6 +220,7 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         payVo.setId(orderId);
         payVo.setOrderNo(tradeOrder.getOrderNo());
         payVo.setStatus("PENDING_SHIP");
+        deleteRedisData(tradeOrder);
         return Result.ok(payVo);
     }
 
@@ -248,6 +252,7 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         tradeOrder.setCancelReason(cancelReason);
         tradeOrder.setCancelBy("BUYER");
         tradeOrderMapper.updateById(tradeOrder);
+        deleteRedisData(tradeOrder);
         return Result.ok();
     }
 
@@ -279,12 +284,14 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         item.setStatus("SOLD");
         item.setSoldAt(LocalDateTime.now());
         itemMapper.updateById(item);
+        deleteRedisData(tradeOrder);
         return Result.ok();
     }
 
     /**
      * 卖家发货
      */
+    @Transactional
     @Override
     public Result shipOrder(Integer orderId) {
         TradeOrder tradeOrder = tradeOrderMapper.selectById(orderId);
@@ -330,6 +337,26 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         tradeOrder.setRejectReason(rejectReason);
         tradeOrder.setCancelBy("SELLER");
         tradeOrderMapper.updateById(tradeOrder);
+        deleteRedisData(tradeOrder);
         return Result.ok();
     }
+
+    /**
+     * 删除订单相关缓存数据
+     * @param tradeOrder
+     */
+    private void deleteRedisData(TradeOrder tradeOrder) {
+        TransactionAfterCommitUtil.afterCommit(() -> {
+            stringRedisTemplate.delete(COMMODITY_KEY + tradeOrder.getItemId());
+            Set<String> keys = stringRedisTemplate.keys(FAVORITE_KEY + tradeOrder.getBuyerId() + ":*");
+            if (keys != null) {
+                stringRedisTemplate.delete(keys);
+            }
+            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + tradeOrder.getSellerId() + ":*");
+            if (myCommodityKeys != null) {
+                stringRedisTemplate.delete(myCommodityKeys);
+            }
+        });
+    }
+
 }

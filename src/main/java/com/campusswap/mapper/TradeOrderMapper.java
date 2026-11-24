@@ -1,5 +1,6 @@
 package com.campusswap.mapper;
 
+import com.campusswap.VO.OrderPageVo;
 import com.campusswap.entity.TradeOrder;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
@@ -18,7 +19,7 @@ import java.util.List;
  */
 public interface TradeOrderMapper extends BaseMapper<TradeOrder> {
 
-    TradeOrder getByCondition(TradeOrder tradeOrder);
+    List<TradeOrder> getByCondition(@Param("tradeIdList") List<Long> tradeIdList);
 
     @Select("select id from trade_order where item_id = #{itemId} and active_flag = 1 and deleted = 0 order by id desc limit 1")
     Long selectActiveOrderId(Long itemId);
