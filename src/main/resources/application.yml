@@ -9,16 +9,17 @@ spring:
     name: campusswap
 
   oss:
-    endpoint: https://oss-cn-beijing.aliyuncs.com
-    access-key-id: LTAI5t8YEKKdcfd8LkdJFGjo
-    access-key-secret: B85u029geYIiTYnmkGQ8XwYurrZ42e
-    bucket: campus-swap-26dyq
+    # 生产环境请通过环境变量注入，不要使用仓库中的默认值
+    endpoint: ${OSS_ENDPOINT:https://oss-cn-beijing.aliyuncs.com}
+    access-key-id: ${OSS_ACCESS_KEY_ID:LTAI5t8YEKKdcfd8LkdJFGjo}
+    access-key-secret: ${OSS_ACCESS_KEY_SECRET:B85u029geYIiTYnmkGQ8XwYurrZ42e}
+    bucket: ${OSS_BUCKET:campus-swap-26dyq}
 
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/campus_swap?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: 1234
+    url: ${DB_URL:jdbc:mysql://localhost:3306/campus_swap?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:1234}
     hikari:
       minimum-idle: 2
       maximum-pool-size: 10
@@ -26,10 +27,10 @@ spring:
 
   data:
     redis:
-      host: 192.168.100.128
-      port: 6379
-      password: 123321
-      database: 1
+      host: ${REDIS_HOST:192.168.100.128}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:123321}
+      database: ${REDIS_DATABASE:1}
       timeout: 3000ms
 
   servlet:
@@ -55,7 +56,7 @@ mybatis-plus:
 
 campusswap:
   jwt:
-    secret: campusswap-dev-secret-key-change-in-production-please
+    secret: ${JWT_SECRET:campusswap-dev-secret-key-change-in-production-please}
     expire-days: 7
   upload:
     # 图片上传根目录，按 /commodities/yyyy/MM/dd/uuid.jpg 分目录存储

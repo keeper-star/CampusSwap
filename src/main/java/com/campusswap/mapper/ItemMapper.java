@@ -49,4 +49,7 @@ public interface ItemMapper extends BaseMapper<Item> {
 
     void batchRestoreStatusCompleted(@Param("ids") List<Long> itemIds);
 
+    @Update("UPDATE item SET status = 'RESERVED' WHERE id = #{commodityId} and status='ON_SALE'")
+    int reserveItem(@Param("commodityId") Long commodityId);
+
 }

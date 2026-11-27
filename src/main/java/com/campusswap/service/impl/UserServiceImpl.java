@@ -21,6 +21,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +40,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Resource
     private TradeOrderMapper tradeOrderMapper;
+
+    /** 密码哈希器：注册入库、登录校验、历史明文透明升级共用 */
+    private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder();
 
     /**
      * 用户登录
@@ -97,8 +101,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (this.lambdaQuery().eq(User::getNickname, userRegisterDTO.getNickname()).one() != null) {
             return Result.fail("昵称已被使用");
         }
+        if (userRegisterDTO.getPasswordHash() == null || userRegisterDTO.getPasswordHash().isEmpty()) {
+            return Result.fail("密码不能为空");
+        }
         User user = new User();
         BeanUtil.copyProperties(userRegisterDTO, user);
+        // 密码统一以 BCrypt 哈希入库，不再保存明文
+        user.setPasswordHash(PASSWORD_ENCODER.encode(userRegisterDTO.getPasswordHash()));
         this.save(user);
 
         String token = UUID.randomUUID().toString(true);
@@ -205,7 +214,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             return Result.fail("用户不存在");
         }
         OtherUserInfoVo vo = new OtherUserInfoVo();
-        BeanUtils.copyProperties(user, vo);
+        vo.setId(user.getId());
+        vo.setNickname(user.getNickname());
+        vo.setAvatarUrl(user.getAvatarUrl());
+        vo.setCampus(user.getCampus());
+        vo.setBio(user.getBio());
+        vo.setCreditScore(user.getCreditScore());
+        vo.setCreatedAt(user.getCreatedAt());
+        // 学号脱敏、手机号不下发、不下发 token
+        vo.setStudentNo(maskStudentNo(user.getStudentNo()));
         // 按该用户作为卖家统计在售商品数与已完成订单数
         vo.setOnSaleCount(itemMapper.selectCount(new LambdaQueryWrapper<Item>()
                 .eq(Item::getSellerId, userId)
@@ -226,7 +243,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (user == null) {
             return Result.fail("用户不存在,请先注册账号");
         }
-        if (!user.getPasswordHash().equals(userLoginDTO.getPasswordHash())) {
+        if (!passwordMatches(userLoginDTO.getPasswordHash(), user)) {
             return Result.fail("密码错误,请重新输入");
         }
         String token = UUID.randomUUID().toString(true);
@@ -237,6 +254,46 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         BeanUtils.copyProperties(user, vo);
         vo.setToken(token);
         return Result.ok(vo);
+    }
+
+    /**
+     * 校验密码：BCrypt 直接匹配；历史明文匹配成功后透明升级为 BCrypt
+     */
+    private boolean passwordMatches(String rawPassword, User user) {
+        if (rawPassword == null || user.getPasswordHash() == null) {
+            return false;
+        }
+        String stored = user.getPasswordHash();
+        if (stored.startsWith("$2a$") || stored.startsWith("$2b$") || stored.startsWith("$2y$")) {
+            return PASSWORD_ENCODER.matches(rawPassword, stored);
+        }
+        if (!stored.equals(rawPassword)) {
+            return false;
+        }
+        // 历史明文账号：登录成功后顺手升级为 BCrypt，避免继续以明文保存
+        String encoded = PASSWORD_ENCODER.encode(rawPassword);
+        this.lambdaUpdate().eq(User::getId, user.getId())
+                .set(User::getPasswordHash, encoded).update();
+        user.setPasswordHash(encoded);
+        evictUserCache(user);
+        return true;
+    }
+
+    /**
+     * 学号脱敏：保留前 4 位与后 4 位
+     */
+    private String maskStudentNo(String studentNo) {
+        if (studentNo == null) {
+            return null;
+        }
+        int len = studentNo.length();
+        if (len <= 4) {
+            return "****";
+        }
+        if (len <= 8) {
+            return studentNo.substring(0, 2) + "****";
+        }
+        return studentNo.substring(0, 4) + "****" + studentNo.substring(len - 4);
     }
 
     /**

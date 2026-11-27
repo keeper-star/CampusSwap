@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusswap.mapper.ConversationMapper">
-
+    <select id="getConversationVoList" resultType="com.campusswap.VO.ConversationVo">
+        select c.*,u.id as peer_id, u.nickname as peer_name,u.avatar_url as peer_avatar,i.title as item_title,
+        case when c.seller_id = #{userId}
+            then c.seller_unread
+            else c.buyer_unread end as unread
+        from conversation c
+            left join user u on u.id = case
+                when
+                     c.seller_id = #{userId}
+                then c.buyer_id else c.seller_id end
+            left join item i on c.item_id = i.id and i.deleted = 0
+        <if test="conversationIdList != null and conversationIdList.size() > 0">
+            <where>
+                <foreach item="id" collection="conversationIdList" separator="or" open="(" close=")">
+                    c.id = #{id}
+                </foreach>
+            </where>
+        </if>
+    </select>
 </mapper>

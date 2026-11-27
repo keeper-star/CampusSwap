@@ -3,7 +3,7 @@
 <mapper namespace="com.campusswap.mapper.TradeOrderMapper">
 
     <select id="getByCondition" resultType="com.campusswap.entity.TradeOrder">
-        SELECT t.*,s.nickname as seller_nickname,u.nickname as buyer_nickname
+        SELECT t.*,t.item_id as commodityId,t.item_title as commodityTitle,t.item_cover as commodityCover,t.buyer_message as remark,s.nickname as seller_nickname,u.nickname as buyer_nickname
         FROM
             trade_order t left join user u on t.buyer_id = u.id
             left join user s on t.seller_id = s.id

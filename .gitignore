@@ -1,2 +1,10 @@
-# 项目排除路径
-/target/
+# 本地覆盖配置：请勿提交真实凭据
+application-local.yml
+application-local.yaml
+.env
+*.local.yml
+
+# 运行与构建产物
+target/
+logs/
+*.log

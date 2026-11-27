@@ -5,6 +5,7 @@ import com.campusswap.entity.TradeOrder;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -33,4 +34,22 @@ public interface TradeOrderMapper extends BaseMapper<TradeOrder> {
     List<TradeOrder> cancelUnconfirmedOrder(String delivered, LocalDateTime timeout);
 
     int batchCancelOrderCompleted(@Param("ids") List<Long> orderIds, @Param("reason") String reason);
+
+    // Optimistic Lock Update 乐观锁更新
+    // TradeOrderMapper — 带权限校验的乐观锁
+    @Update("UPDATE trade_order SET status = 'AGREED', agree_time = NOW() " +
+            "WHERE id = #{orderId} AND status = 'PENDING_SELLER' AND buyer_id = #{userId}")
+    int payOrderOptimistic(@Param("orderId") Long orderId, @Param("userId") Long userId);
+
+    @Update("UPDATE trade_order SET status = 'CANCELLED', cancel_reason = #{reason}, cancel_by = 'BUYER' WHERE id = #{orderId} AND status = 'PENDING_SELLER'")
+    int cancelOrderOptimistic(@Param("orderId") Long orderId, @Param("reason") String reason);
+
+    @Update("UPDATE trade_order SET status = 'DELIVERED', receive_deadline = NOW() + INTERVAL 48 HOUR WHERE id = #{orderId} AND status = 'AGREED'")
+    int shipOrderOptimistic(@Param("orderId") Long orderId);
+
+    @Update("UPDATE trade_order SET status = 'COMPLETED', completed_at = NOW() WHERE id = #{orderId} AND status = 'DELIVERED'")
+    int confirmOrderOptimistic(@Param("orderId") Long orderId);
+
+    @Update("UPDATE trade_order SET status = 'REJECTED', reject_reason = #{reason}, cancel_by = 'SELLER' WHERE id = #{orderId} AND status = 'AGREED'")
+    int rejectOrderOptimistic(@Param("orderId") Long orderId, @Param("reason") String reason);
 }

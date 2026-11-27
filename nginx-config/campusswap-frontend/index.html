@@ -1,0 +1,70 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>CampusSwap · 校园闲置交易</title>
+  <meta name="description" content="CampusSwap 校园二手交易平台：单校实名、线下交付、让闲置继续流动。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231f6f5c'/%3E%3Ctext x='32' y='42' font-size='30' font-family='Arial' font-weight='bold' fill='%23fff' text-anchor='middle'%3ECS%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="assets/css/app.css?v=20261127a" />
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#/home" aria-label="CampusSwap 首页">
+        <span class="brand-mark">CS</span>
+        <span class="brand-text">
+          <strong>CampusSwap</strong>
+          <small>校园闲置</small>
+        </span>
+      </a>
+
+      <nav class="nav" id="nav">
+        <a href="#/home" data-nav="home">逛闲置</a>
+        <a href="#/my-items" data-nav="my-items">我的商品</a>
+        <a href="#/orders" data-nav="orders">我的交易</a>
+        <a href="#/favorites" data-nav="favorites">我的收藏</a>
+        <a href="#/messages" data-nav="messages">消息<span class="nav-unread" id="navUnread" hidden></span></a>
+      </nav>
+
+      <div class="topbar-actions">
+        <a class="btn btn-primary btn-sm" href="#/publish" id="navPublish">发布闲置</a>
+        <a class="user-chip" href="#/me" id="navUser" title="个人中心">
+          <span class="avatar avatar-sm" id="navAvatar">游</span>
+          <span class="user-chip-name" id="navUserName">登录</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <div class="mock-banner hidden" id="mockBanner">
+    <span class="dot"></span>
+    <span>演示数据模式：未检测到后端服务，当前使用本地 mock 数据。</span>
+    <button class="link-btn" id="mockRetry" type="button">重试连接后端</button>
+  </div>
+
+  <main id="app" class="app" aria-live="polite"></main>
+
+  <nav class="tabbar" id="tabbar">
+    <a href="#/home" data-nav="home"><span class="tab-ico">◈</span>逛闲置</a>
+    <a href="#/my-items" data-nav="my-items"><span class="tab-ico">▤</span>商品</a>
+    <a href="#/publish" class="tab-publish" aria-label="发布闲置"><span>＋</span></a>
+    <a href="#/orders" data-nav="orders"><span class="tab-ico">⇄</span>交易</a>
+    <a href="#/me" data-nav="me"><span class="tab-ico">◍</span>我的</a>
+  </nav>
+
+  <div id="toastRoot" class="toast-root" aria-live="assertive"></div>
+  <div id="modalRoot" class="modal-root"></div>
+
+  <script>
+    // 唯一需要按环境调整的前端配置：API 基地址（nginx 会把 /api 反代到后端）
+    window.CAMPUSSWAP_CONFIG = {
+      apiBase: '/api/v1',
+      // mock.js 已移除：不再自动降级到演示数据，接口失败时直接提示
+      autoMock: false
+    };
+  </script>
+  <script src="assets/js/api.js?v=20261123b"></script>
+  <script src="assets/js/app.js?v=20261127c"></script>
+</body>
+</html>

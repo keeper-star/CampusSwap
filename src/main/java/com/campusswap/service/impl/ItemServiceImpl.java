@@ -24,17 +24,24 @@ import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.campusswap.Utils.RedisConstants.*;
 import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @Service
 public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements IItemService {
     @Autowired
@@ -64,6 +71,13 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
     @Autowired
     private TradeOrderMapper tradeOrderMapper;
 
+    private static final DefaultRedisScript<Long> deleteLock;
+    static {
+        deleteLock = new DefaultRedisScript<>();
+        deleteLock.setLocation(new ClassPathResource("deleteLock.lua"));
+        deleteLock.setResultType(Long.class);
+    }
+
     /**
      * 根据条件查询商品列表
      *
@@ -84,10 +98,6 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         fillSellers(items);
         long total = items.getTotal();
 
-        // ⑤ ✅ 写缓存（records + total 一起存，保证分页 total 准确）
-        Map<String, Object> pageResult = new HashMap<>();
-        pageResult.put("records", items);
-        pageResult.put("total", total);
         return Result.ok(items, total);
     }
 
@@ -102,20 +112,41 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         String cacheKey = COMMODITY_KEY + id;
         // 从缓存中查询商品详情
         String itemJson = stringRedisTemplate.opsForValue().get(cacheKey);
+        long ttl = COMMODITY_TIME + ThreadLocalRandom.current().nextLong(0, 60);  // +0~60秒随机
         Item item = null;
         if (itemJson != null) {
+            if ("null".equals(itemJson)) {
+                return Result.fail("商品不存在");  // 命中空值标记直接返回
+            }
             item = JSONUtil.toBean(itemJson, Item.class);
         } else {
             // 如果缓存中不存在，则从数据库中查询
-            item = this.lambdaQuery().eq(Item::getId, id).eq(Item::getDeleted, 0).one();
-            if (item == null) {
-                return Result.fail("商品不存在");
+            Boolean locked = stringRedisTemplate.opsForValue()
+                    .setIfAbsent(COMMODITY_LOCK + id, id.toString(), COMMODITY_LOCK_TIME, TimeUnit.SECONDS);
+            if(locked != null && locked){    //抢锁成功
+                try{
+                    // 从数据库中查询商品详情
+                    item = loadItemFromDb(id, cacheKey, ttl);
+                    }
+                finally {
+                    Long result = stringRedisTemplate.execute(deleteLock,
+                            Collections.singletonList(COMMODITY_LOCK + id),
+                            id.toString());
+                    if (result != null && result == 1) {
+                        log.info("释放锁成功 {}", id);
+                    } else {
+                        log.info("释放锁失败 {}", id);
+                    }
+                }
             }
-            List<Item> list = new ArrayList<>();
-            list.add(item);
-            fillImages(list);
-            fillSellers(list);
-            stringRedisTemplate.opsForValue().set(cacheKey, JSONUtil.toJsonStr(item), COMMODITY_TIME, TimeUnit.MINUTES);
+            else {
+                // 未抢到锁时不阻塞请求线程，直接查库兜底（查不到由下方统一返回失败）
+                item = loadItemFromDb(id, cacheKey, ttl);
+            }
+        }
+        // 全局 null 防护
+        if (item == null) {
+            return Result.fail("商品不存在");
         }
 
         // 分类名称与进行中订单不写入缓存：订单状态随时变化，需按请求实时计算
@@ -163,6 +194,22 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
     }
 
     /**
+     * 从数据库中加载商品详情并写入缓存
+     */
+    private Item loadItemFromDb(Long id, String cacheKey, long ttl) {
+        Item item = this.lambdaQuery().eq(Item::getId, id).eq(Item::getDeleted, 0).one();
+        if (item == null) {
+            stringRedisTemplate.opsForValue().set(cacheKey, "null", COMMODITY_LOCK_NULL_TIME, TimeUnit.MINUTES);
+            return null;
+        }
+        List<Item> list = new ArrayList<>();
+        list.add(item);
+        fillImages(list);
+        fillSellers(list);
+        stringRedisTemplate.opsForValue().set(cacheKey, JSONUtil.toJsonStr(item), ttl, TimeUnit.MINUTES);
+        return item;
+    }
+    /**
      * 发布商品
      *
      * @param itemPublishDto
@@ -209,14 +256,16 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         item.setCoverUrl(coverUrl);
         this.save(item);
         afterCommit(() -> {
+            // 写入商品缓存
             stringRedisTemplate.opsForValue().set(COMMODITY_KEY + item.getId(), JSONUtil.toJsonStr(item), COMMODITY_TIME, TimeUnit.MINUTES);
-            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + userId + ":*");
-            if (myCommodityKeys != null && !myCommodityKeys.isEmpty()) {
+            // 删除用户商品缓存
+            HashSet<String> myCommodityKeys = new HashSet<>();
+            stringRedisTemplate.scan(ScanOptions.scanOptions()
+                    .match(MY_COMMODITY_KEY + userId + ":*")
+                    .build()
+            ).forEachRemaining(myCommodityKeys::add);
+            if (!myCommodityKeys.isEmpty()) {
                 stringRedisTemplate.delete(myCommodityKeys);
-            }
-            Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + item.getCategoryId() + ":*");
-            if (listKeys != null && !listKeys.isEmpty()) {
-                stringRedisTemplate.delete(listKeys);
             }
         });
         // 保存图片信息
@@ -242,6 +291,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         return Result.ok(vo);
     }
 
+
     /**
      * 更新商品
      *
@@ -249,7 +299,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
      * @param itemPublishDto
      * @return
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Result updateCommodity(Long id, ItemPublishDto itemPublishDto) {
         Long userId = BaseContext.getUserId();
@@ -261,19 +311,20 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         if(!item.getSellerId().equals(userId)){
             return Result.fail("无权限更新");
         }
-        // 更新商品信息
-        itemMapper.updateCommodityById(id, itemPublishDto);
-        // 查旧图片信息
-        List<ItemImage> oldImages = itemImageMapper.selectList(new LambdaQueryWrapper<ItemImage>()
-                .eq(ItemImage::getItemId, id).eq(ItemImage::getDeleted, false));
-        // 删除旧图片信息
-        itemImageMapper.deleteByItemId(id);
-
-        // 保存新图片信息到item_image表中
+        // 校验前置：任何校验失败都不得产生写入或删除旧图
         List<String> images = itemPublishDto.getImages();
         if (images == null || images.isEmpty()) {
             return Result.fail("至少上传一张图片");
         }
+        // 查旧图片信息
+        List<ItemImage> oldImages = itemImageMapper.selectList(new LambdaQueryWrapper<ItemImage>()
+                .eq(ItemImage::getItemId, id).eq(ItemImage::getDeleted, false));
+        // 更新商品信息
+        itemMapper.updateCommodityById(id, itemPublishDto);
+        // 删除旧图片信息
+        itemImageMapper.deleteByItemId(id);
+
+        // 保存新图片信息到item_image表中
         List<ItemImage> imgList = new ArrayList<>();
         for (int i = 0; i < images.size(); i++) {
             ItemImage img = new ItemImage();
@@ -294,18 +345,12 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         BeanUtils.copyProperties(item, updateItemVo);
 
         afterCommit(() -> {
+            // 删除旧图片缓存
             for (ItemImage oldImg : oldImages) {
                 OssUtil.deleteOssFile(ossClient, ossBucket, ossEndpoint, oldImg.getUrl());
             }
-            stringRedisTemplate.delete(COMMODITY_KEY + id);
-            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + userId + ":*");
-            if (myCommodityKeys != null && !myCommodityKeys.isEmpty()) {
-                stringRedisTemplate.delete(myCommodityKeys);
-            }
-            Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + categoryId + ":*");
-            if (listKeys != null && !listKeys.isEmpty()) {
-                stringRedisTemplate.delete(listKeys);
-            }
+            // 删除商品缓存和用户商品缓存
+            cleaned(id, userId);
         });
         return Result.ok(updateItemVo);
     }
@@ -340,15 +385,8 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         // 更新商品状态
         this.lambdaUpdate().eq(Item::getId, id).set(Item::getStatus, status).update();
         afterCommit(() -> {
-            stringRedisTemplate.delete(COMMODITY_KEY + id);
-            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + userId + ":*");
-            if (myCommodityKeys != null && !myCommodityKeys.isEmpty()) {
-                stringRedisTemplate.delete(myCommodityKeys);
-            }
-            Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + item.getCategoryId() + ":*");
-            if (listKeys != null && !listKeys.isEmpty()) {
-                stringRedisTemplate.delete(listKeys);
-            }
+            // 删除商品缓存和用户商品缓存
+            cleaned(id, userId);
         });
         return Result.ok();
     }
@@ -394,23 +432,20 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
                 new LambdaQueryWrapper<Favorite>()
                         .eq(Favorite::getItemId, idLong)
         );
-
-        Long categoryId = item.getCategoryId();
         afterCommit(() -> {
+            // 删除图片缓存
             for (String url : imageUrls) {
                 OssUtil.deleteOssFile(ossClient, ossBucket, ossEndpoint, url);
             }
-            stringRedisTemplate.delete(COMMODITY_KEY + idLong);
-            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + userId + ":*");
-            if (myCommodityKeys != null && !myCommodityKeys.isEmpty()) {
-                stringRedisTemplate.delete(myCommodityKeys);
-            }
-            Set<String> listKeys = stringRedisTemplate.keys(COMMODITY_KEY + categoryId + ":*");
-            if (listKeys != null && !listKeys.isEmpty()) {
-                stringRedisTemplate.delete(listKeys);
-            }
-            Set<String> favKeys = stringRedisTemplate.keys(FAVORITE_KEY + "*:" + idLong);
-            if (favKeys != null && !favKeys.isEmpty()) {
+            // 删除商品缓存和用户商品缓存
+            cleaned(idLong, userId);
+            // 删除收藏缓存
+            HashSet<String> favKeys = new HashSet<>();
+            stringRedisTemplate.scan(ScanOptions.scanOptions()
+                    .match(FAVORITE_KEY + "*:" + idLong)
+                    .build()
+            ).forEachRemaining(favKeys::add);
+            if (!favKeys.isEmpty()) {
                 stringRedisTemplate.delete(favKeys);
             }
         });
@@ -445,8 +480,30 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         Map<String, Object> pageResult = new HashMap<>();
         pageResult.put("records", items);
         pageResult.put("total", total);
-        stringRedisTemplate.opsForValue().set(cacheKey, JSONUtil.toJsonStr(pageResult), COMMODITY_TIME, TimeUnit.MINUTES);
+        afterCommit(() -> {
+            // 缓存商品列表
+            stringRedisTemplate.opsForValue().set(cacheKey, JSONUtil.toJsonStr(pageResult), COMMODITY_TIME, TimeUnit.MINUTES);
+        });
         return Result.ok(items, total);
+    }
+
+    /**
+     * 删除商品缓存和用户商品缓存
+     * @param idLong
+     * @param userId
+     */
+    private void cleaned(long idLong, Long userId) {
+        // 删除商品缓存
+        stringRedisTemplate.delete(COMMODITY_KEY + idLong);
+        // 删除用户商品缓存
+        HashSet<String> myCommodityKeys = new HashSet<>();
+        stringRedisTemplate.scan(ScanOptions.scanOptions()
+                .match(MY_COMMODITY_KEY + userId + ":*")
+                .build()
+        ).forEachRemaining(myCommodityKeys::add);
+        if (!myCommodityKeys.isEmpty()) {
+            stringRedisTemplate.delete(myCommodityKeys);
+        }
     }
 
     /**

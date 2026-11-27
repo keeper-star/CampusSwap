@@ -1,6 +1,8 @@
 package com.campusswap.VO;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
 import lombok.Data;
 @Data
 public class OrderPageVo {
@@ -18,7 +20,7 @@ public class OrderPageVo {
     private String status;
     private String rejectReason;
     private String cancelReason;
-    private String createdAt;
-    private String completedAt;
-    private String expireAt;
+    private LocalDateTime createdAt;
+    private LocalDateTime completedAt;
+    private LocalDateTime expireAt;
 }

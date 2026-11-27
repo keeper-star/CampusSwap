@@ -1,10 +1,11 @@
 package com.campusswap.service.impl;
 
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
 import com.campusswap.DTO.TradeOrderDto;
 import com.campusswap.Utils.BaseContext;
 import com.campusswap.Utils.OrderIdUtil;
 import com.campusswap.Utils.Result;
-import com.campusswap.Utils.TransactionAfterCommitUtil;
 import com.campusswap.VO.OrderPageVo;
 import com.campusswap.VO.PayVo;
 import com.campusswap.VO.TradeOrderVo;
@@ -16,18 +17,24 @@ import com.campusswap.service.ITradeOrderService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
+import jakarta.annotation.Nonnull;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static com.campusswap.Utils.RedisConstants.*;
+import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
 
 /**
  * <p>
@@ -64,7 +71,7 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         // 获取商品信息
         Item item = itemMapper.selectById(commodityId);
         // 判断商品是否存在且状态是否为上架
-        if (item == null || !item.getStatus().equals("ON_SALE")) {
+        if (item == null || !"ON_SALE".equals(item.getStatus())) {
             return Result.fail("商品不存在");
         }
         // 判断用户是否为卖家
@@ -72,6 +79,12 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         if (userId.equals(sellerId)) {
             return Result.fail( "不能购买自己的商品");
         }
+        // 判断商品是否已被预定
+        int rows = itemMapper.reserveItem(commodityId);
+        if (rows == 0) {
+            return Result.fail("商品已被预定");
+        }
+        Item itemNew = itemMapper.selectById(commodityId);  // 重新查最新数据
         // 创建订单VO
         TradeOrderVo tradeOrderVo = new TradeOrderVo();
         String orderNo = OrderIdUtil.generateOrderId(LocalDate.now());
@@ -79,16 +92,14 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         tradeOrderVo.setBuyerId(userId);
         tradeOrderVo.setSellerId(sellerId);
         tradeOrderVo.setItemId(commodityId);
-        tradeOrderVo.setPrice(item.getPrice());
+        tradeOrderVo.setPrice(itemNew.getPrice());
         tradeOrderVo.setStatus("PENDING_SELLER");
         tradeOrderVo.setConfirmDeadTime(LocalDateTime.now().plusHours(24).toString());
-        item.setStatus("RESERVED");
-        itemMapper.updateById(item);
         TradeOrder tradeOrder = new TradeOrder();
         BeanUtils.copyProperties(tradeOrderVo, tradeOrder);
         tradeOrder.setConfirmDeadline(LocalDateTime.now().plusHours(24));
-        tradeOrder.setCommodityTitle(item.getTitle());
-        tradeOrder.setCommodityCover(item.getCoverUrl());
+        tradeOrder.setCommodityTitle(itemNew.getTitle());
+        tradeOrder.setCommodityCover(itemNew.getCoverUrl());
         tradeOrder.setAgreePlace(tradeOrderDto.getTradePlace());
         tradeOrder.setStatus("PENDING_SELLER");
         tradeOrder.setRemark(tradeOrderDto.getRemark());
@@ -96,6 +107,9 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         tradeOrderMapper.insert(tradeOrder);
         tradeOrderVo.setId(tradeOrder.getId());
         deleteRedisData(tradeOrder);
+        afterCommit(() -> {
+            stringRedisTemplate.opsForValue().set(ORDER_KEY + tradeOrder.getId(),JSONUtil.toJsonStr(tradeOrder), ORDER_TIME, TimeUnit.MINUTES);
+        });
         return Result.ok(tradeOrderVo);
     }
 
@@ -128,6 +142,16 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         }
         // 获取当前用户ID
         Long userId = BaseContext.getUserId();
+        // 构建Redis缓存键
+        String orderKey = ORDER_LIST_KEY + BaseContext.getUserId() + ":" + role + ":" + status + ":" + page + ":" + size;
+        // 从Redis缓存中获取订单列表（同时包含 records 与 total）
+        String orderDetail = stringRedisTemplate.opsForValue().get(orderKey);
+        if (orderDetail != null) {
+            JSONObject cached = JSONUtil.parseObj(orderDetail);
+            List<OrderPageVo> cachedList = cached.getJSONArray("records").toList(OrderPageVo.class);
+            long cachedTotal = cached.getLong("total", (long) cachedList.size());
+            return Result.ok(cachedList, cachedTotal);
+        }
         // 开启分页
         PageHelper.startPage(page, size);
         // 分页查询订单
@@ -155,16 +179,21 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         List<OrderPageVo> orderPageVoList = tradeOrderList.stream().map(tradeOrder -> {
             OrderPageVo orderPageVo = new OrderPageVo();
             BeanUtils.copyProperties(tradeOrder, orderPageVo);
-            String status1 = orderPageVo.getStatus();
-            status1 = switch (status1) {
-                case "PENDING_SELLER" -> "PENDING_PAYMENT";
-                case "AGREED" -> "PENDING_SHIP";
-                case "DELIVERED" -> "PAID";
-                default -> status1;
-            };
+            String status1 = getStatus(tradeOrder);
             orderPageVo.setStatus(status1);
+            // 支付窗口：下单后 30 分钟
+            if (tradeOrder.getCreatedAt() != null) {
+                orderPageVo.setExpireAt(tradeOrder.getCreatedAt().plusMinutes(30));
+            }
             return orderPageVo;
         }).toList();
+        // 将订单列表（records + total）存入Redis缓存
+        Map<String, Object> pageResult = new HashMap<>();
+        pageResult.put("records", orderPageVoList);
+        pageResult.put("total", total);
+        afterCommit(() -> {
+            stringRedisTemplate.opsForValue().set(orderKey, JSONUtil.toJsonStr(pageResult), ORDER_TIME, TimeUnit.MINUTES);
+        });
         return Result.ok(orderPageVoList,total);
     }
 
@@ -173,25 +202,77 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
      */
     @Override
     public Result getOrderDetail(Integer orderId) {
+        if (orderId == null) {
+            return Result.fail("订单ID不能为空");
+        }
+        // 先从Redis中获取订单详情
+        String orderDetail = stringRedisTemplate.opsForValue().get(ORDER_DETAIL_KEY + orderId);
+        if (orderDetail != null) {
+            TradeOrder tradeOrder = JSONUtil.toBean(orderDetail, TradeOrder.class);
+            // 缓存命中同样要做归属校验，不能绕过
+            if (!isOrderParticipant(tradeOrder)) {
+                return Result.fail("无权查看该订单");
+            }
+            tradeOrder.setStatus(getStatus(tradeOrder));
+            return Result.ok(tradeOrder);
+        }
+        // 查询订单详情从数据库中获取
         List<Long> tradeIdList = List.of((long) orderId);
-        TradeOrder tradeOrderByCondition = tradeOrderMapper.getByCondition(tradeIdList).get(0);
-        if (tradeOrderByCondition == null) {
+        List<TradeOrder> tradeOrderByCondition = tradeOrderMapper.getByCondition(tradeIdList);
+        if (tradeOrderByCondition == null || tradeOrderByCondition.isEmpty()) {
+
             return Result.fail("订单不存在");
         }
-        String status1 = tradeOrderByCondition.getStatus();
+        TradeOrder tradeOrder = tradeOrderByCondition.get(0);
+        // 归属校验：只有买家或卖家本人可以查看
+        if (!isOrderParticipant(tradeOrder)) {
+            return Result.fail("无权查看该订单");
+        }
+        // 封装订单详情
+        Long itemId = tradeOrder.getItemId();
+        if(itemId == null){
+            return Result.fail("商品不存在");
+        }
+        tradeOrder.setCommodityId(itemId);
+        Item detailItem = itemMapper.selectById(itemId);
+        if (detailItem != null) {
+            tradeOrder.setTradeMode(detailItem.getTradeMode());
+        }
+        // 将订单详情存入Redis缓存
+        afterCommit(() -> {
+            stringRedisTemplate.opsForValue().set(ORDER_DETAIL_KEY + orderId, JSONUtil.toJsonStr(tradeOrder), ORDER_TIME, TimeUnit.MINUTES);
+        });
+        String status1 = getStatus(tradeOrder);
+        tradeOrder.setStatus(status1);
+        return Result.ok(tradeOrder);
+    }
+
+    /**
+     * 判断当前登录用户是否为订单的买家或卖家
+     */
+    private boolean isOrderParticipant(TradeOrder tradeOrder) {
+        Long userId = BaseContext.getUserId();
+        if (userId == null || tradeOrder == null) {
+            return false;
+        }
+        return userId.equals(tradeOrder.getBuyerId()) || userId.equals(tradeOrder.getSellerId());
+    }
+
+    /**
+     * 获取订单状态
+     * @param tradeOrder
+     * @return
+     */
+    @Nonnull
+    private static String getStatus(TradeOrder tradeOrder) {
+        String status1 = tradeOrder.getStatus();
         status1 = switch (status1) {
             case "PENDING_SELLER" -> "PENDING_PAYMENT";
             case "AGREED" -> "PENDING_SHIP";
             case "DELIVERED" -> "PAID";
             default -> status1;
         };
-        tradeOrderByCondition.setCommodityId(tradeOrderByCondition.getItemId());
-        Item detailItem = itemMapper.selectById(tradeOrderByCondition.getItemId());
-        if (detailItem != null) {
-            tradeOrderByCondition.setTradeMode(detailItem.getTradeMode());
-        }
-        tradeOrderByCondition.setStatus(status1);
-        return Result.ok(tradeOrderByCondition);
+        return status1;
     }
 
     /**
@@ -200,7 +281,6 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
     @Transactional
     @Override
     public Result payOrder(Integer orderId) {
-        
         TradeOrder tradeOrder = tradeOrderMapper.selectById(orderId);
         if (tradeOrder == null) {
             return Result.fail("订单不存在");
@@ -208,15 +288,33 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         if (!tradeOrder.getBuyerId().equals(BaseContext.getUserId())) {
             return Result.fail("无权操作该订单");
         }
-        if (!tradeOrder.getStatus().equals("PENDING_SELLER"))
+        if (!"PENDING_SELLER".equals(tradeOrder.getStatus()))
         {
             return Result.fail("订单状态异常");
         }
         // 买家付款后进入「待发货」，由卖家发货或拒绝发货
+        PayVo payVo = new PayVo();
         tradeOrder.setStatus("AGREED");
         tradeOrder.setAgreeTime(LocalDateTime.now());
-        tradeOrderMapper.updateById(tradeOrder);
-        PayVo payVo = new PayVo();
+        int i = tradeOrderMapper.payOrderOptimistic(tradeOrder.getId(), BaseContext.getUserId());
+        if(i == 0){
+            TradeOrder tradeOrderForCheck = tradeOrderMapper.selectById(orderId);
+            if (tradeOrderForCheck == null) {
+                return Result.fail("订单不存在");
+            }
+            if (!BaseContext.getUserId().equals(tradeOrderForCheck.getBuyerId())) {
+                return Result.fail("无权操作此订单");
+            }
+            // 状态不对：看看当前是什么状态，给出精准提示
+            String status = tradeOrderForCheck.getStatus();
+            if ("AGREED".equals(status)) {
+                return Result.fail("订单已支付过");
+            }
+            if ("CANCELLED".equals(status)) {
+                return Result.fail("订单已取消");
+            }
+            return Result.fail("订单当前状态不允许此操作，当前状态：" + status);
+        }
         payVo.setId(orderId);
         payVo.setOrderNo(tradeOrder.getOrderNo());
         payVo.setStatus("PENDING_SHIP");
@@ -230,16 +328,26 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
     @Transactional
     @Override
     public Result cancelOrder(Integer orderId,String cancelReason) {
+        if (orderId == null) {
+            return Result.fail("订单ID不能为空");
+        }
         TradeOrder tradeOrder = tradeOrderMapper.selectById(orderId);
         if (tradeOrder == null) {
             return Result.fail("订单不存在");
         }
-        if (!tradeOrder.getBuyerId().equals(BaseContext.getUserId())) {
+        if (!BaseContext.getUserId().equals(tradeOrder.getBuyerId())) {
             return Result.fail("无权操作该订单");
         }
-        if (!tradeOrder.getStatus().equals("PENDING_SELLER"))
+        if (!"PENDING_SELLER".equals(tradeOrder.getStatus()))
         {
             return Result.fail("订单状态异常");
+        }
+        tradeOrder.setStatus("CANCELLED");
+        tradeOrder.setCancelReason(cancelReason);
+        tradeOrder.setCancelBy("BUYER");
+        int i = tradeOrderMapper.cancelOrderOptimistic(tradeOrder.getId(), cancelReason);
+        if(i == 0){
+            return Result.fail("订单状态异常，请稍后重试");
         }
         Long itemId = tradeOrder.getItemId();
         Item item = itemMapper.selectById(itemId);
@@ -248,10 +356,6 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         }
         item.setStatus("ON_SALE");
         itemMapper.updateById(item);
-        tradeOrder.setStatus("CANCELLED");
-        tradeOrder.setCancelReason(cancelReason);
-        tradeOrder.setCancelBy("BUYER");
-        tradeOrderMapper.updateById(tradeOrder);
         deleteRedisData(tradeOrder);
         return Result.ok();
     }
@@ -262,6 +366,9 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
     @Transactional
     @Override
     public Result confirmOrder(Integer orderId) {
+        if (orderId == null) {
+            return Result.fail("订单ID不能为空");
+        }
         TradeOrder tradeOrder = tradeOrderMapper.selectById(orderId);
         if (tradeOrder == null) {
             return Result.fail("订单不存在");
@@ -269,13 +376,16 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         if (!tradeOrder.getBuyerId().equals(BaseContext.getUserId())) {
             return Result.fail("无权操作该订单");
         }
-        if (!tradeOrder.getStatus().equals("DELIVERED"))
+        if (!"DELIVERED".equals(tradeOrder.getStatus()))
         {
             return Result.fail("订单状态异常");
         }
         tradeOrder.setStatus("COMPLETED");
         tradeOrder.setCompletedAt(LocalDateTime.now());
-        tradeOrderMapper.updateById(tradeOrder);
+        int i = tradeOrderMapper.confirmOrderOptimistic(tradeOrder.getId());
+        if(i == 0){
+            return Result.fail("订单状态异常，请稍后重试");
+        }
         Long itemId = tradeOrder.getItemId();
         Item item = itemMapper.selectById(itemId);
         if (item == null) {
@@ -298,15 +408,19 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         if (tradeOrder == null) {
             return Result.fail("订单不存在");
         }
-        if (!tradeOrder.getSellerId().equals(BaseContext.getUserId())) {
+        if (!BaseContext.getUserId().equals(tradeOrder.getSellerId())) {
             return Result.fail("无权操作该订单");
         }
-        if (!tradeOrder.getStatus().equals("AGREED")) {
+        if (!"AGREED".equals(tradeOrder.getStatus())) {
             return Result.fail("订单状态异常");
         }
         tradeOrder.setStatus("DELIVERED");
         tradeOrder.setReceiveDeadline(LocalDateTime.now().plusHours(48));
-        tradeOrderMapper.updateById(tradeOrder);
+        int i = tradeOrderMapper.shipOrderOptimistic(tradeOrder.getId());
+        if (i == 0) {
+            return Result.fail("订单状态异常，请稍后重试");
+        }
+        deleteRedisData(tradeOrder);
         return Result.ok();
     }
 
@@ -320,11 +434,19 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         if (tradeOrder == null) {
             return Result.fail("订单不存在");
         }
-        if (!tradeOrder.getSellerId().equals(BaseContext.getUserId())) {
+        if (!BaseContext.getUserId().equals(tradeOrder.getSellerId())) {
             return Result.fail("无权操作该订单");
         }
-        if (!tradeOrder.getStatus().equals("AGREED")) {
+        if (!"AGREED".equals(tradeOrder.getStatus())) {
             return Result.fail("订单状态异常");
+        }
+
+        tradeOrder.setStatus("REJECTED");
+        tradeOrder.setRejectReason(rejectReason);
+        tradeOrder.setCancelBy("SELLER");
+        int i = tradeOrderMapper.rejectOrderOptimistic(tradeOrder.getId(), rejectReason);
+        if(i == 0){
+            return Result.fail("订单状态异常，请稍后重试");
         }
         Item item = itemMapper.selectById(tradeOrder.getItemId());
         if (item == null) {
@@ -333,30 +455,46 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         // 拒绝后商品重新上架
         item.setStatus("ON_SALE");
         itemMapper.updateById(item);
-        tradeOrder.setStatus("REJECTED");
-        tradeOrder.setRejectReason(rejectReason);
-        tradeOrder.setCancelBy("SELLER");
-        tradeOrderMapper.updateById(tradeOrder);
         deleteRedisData(tradeOrder);
         return Result.ok();
     }
-
     /**
      * 删除订单相关缓存数据
      * @param tradeOrder
      */
     private void deleteRedisData(TradeOrder tradeOrder) {
-        TransactionAfterCommitUtil.afterCommit(() -> {
+        afterCommit(() -> {
+            // 删除商品缓存
             stringRedisTemplate.delete(COMMODITY_KEY + tradeOrder.getItemId());
-            Set<String> keys = stringRedisTemplate.keys(FAVORITE_KEY + tradeOrder.getBuyerId() + ":*");
-            if (keys != null) {
-                stringRedisTemplate.delete(keys);
-            }
-            Set<String> myCommodityKeys = stringRedisTemplate.keys(MY_COMMODITY_KEY + tradeOrder.getSellerId() + ":*");
-            if (myCommodityKeys != null) {
-                stringRedisTemplate.delete(myCommodityKeys);
-            }
+
+            // 删除买家收藏缓存
+            cleanKeys(FAVORITE_KEY + tradeOrder.getBuyerId() + ":*");
+
+            // 删除卖家商品缓存
+            cleanKeys(MY_COMMODITY_KEY + tradeOrder.getSellerId() + ":*");
+
+            // 删除订单缓存
+            stringRedisTemplate.delete(ORDER_KEY + tradeOrder.getId());
+
+            // 删除订单详情缓存
+            stringRedisTemplate.delete(ORDER_DETAIL_KEY + tradeOrder.getId());
+
+            // 删除买家订单列表缓存
+            cleanKeys(ORDER_LIST_KEY + tradeOrder.getBuyerId() + ":*");
+
+            // 删除卖家订单列表缓存
+            cleanKeys(ORDER_LIST_KEY + tradeOrder.getSellerId() + ":*");
         });
     }
-
+    private void cleanKeys(String pattern) {
+        HashSet<String> keys = new HashSet<>();
+        stringRedisTemplate.scan(ScanOptions.scanOptions()
+                        .match(pattern)
+                        .count(100)
+                        .build())
+                .forEachRemaining(keys::add);
+        if (!keys.isEmpty()) {
+            stringRedisTemplate.delete(keys);
+        }
+    }
 }
