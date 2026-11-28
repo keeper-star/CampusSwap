@@ -11,8 +11,10 @@ import com.campusswap.VO.PayVo;
 import com.campusswap.VO.TradeOrderVo;
 import com.campusswap.entity.Item;
 import com.campusswap.entity.TradeOrder;
+import com.campusswap.entity.User;
 import com.campusswap.mapper.ItemMapper;
 import com.campusswap.mapper.TradeOrderMapper;
+import com.campusswap.mapper.UserMapper;
 import com.campusswap.service.ITradeOrderService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.pagehelper.Page;
@@ -56,6 +58,8 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
 
+    @Autowired
+    private UserMapper userMapper;
     /**
      * 创建订单
      * @param tradeOrderDto
@@ -394,6 +398,14 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         item.setStatus("SOLD");
         item.setSoldAt(LocalDateTime.now());
         itemMapper.updateById(item);
+        // 卖家信誉度加10，累计卖出数加1
+        User user = userMapper.selectById(tradeOrder.getSellerId());
+        if (user == null) {
+            return Result.fail("用户不存在");
+        }
+        user.setSoldCount(user.getSoldCount() == null ? 1 : user.getSoldCount() + 1);
+        user.setCreditScore(user.getCreditScore() == null ? 10 : user.getCreditScore() + 10);
+        userMapper.updateById(user);
         deleteRedisData(tradeOrder);
         return Result.ok();
     }

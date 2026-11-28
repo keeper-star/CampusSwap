@@ -148,6 +148,12 @@ public class orderTask {
         }
     }
 
+    /**
+     * 清理缓存
+     * @param itemIds
+     * @param sellerIds
+     * @param buyerIds
+     */
     private void cleaned(List<Long> itemIds, List<Long> sellerIds, List<Long> buyerIds) {
         TransactionAfterCommitUtil.afterCommit(() -> {
             // 删除商品缓存

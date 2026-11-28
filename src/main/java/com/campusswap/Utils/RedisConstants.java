@@ -18,8 +18,8 @@ public class RedisConstants {
     public static final Long ORDER_TASK_LOCK_TIME = 9L;
     public static final Long ORDER_TASK_LOCK_TIME_UNCONFIRMED = 1079L;
     public static final Long COMMODITY_LOCK_NULL_TIME = 5L;
-    public static final Long FAVORITE_LOCK_TIME = 5L;
-    public static final Long CANCEL_FAVORITE_LOCK_TIME = 5L;
+    public static final Long FAVORITE_LOCK_TIME = 1L;
+    public static final Long CANCEL_FAVORITE_LOCK_TIME = 1L;
     public static final Long ORDER_TIME = 30L;
     public static final  Long TOKEN_TIME=60L;
     public static final Long COMMODITY_TIME =30L;

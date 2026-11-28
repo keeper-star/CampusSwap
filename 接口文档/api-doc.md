@@ -1,8 +1,8 @@
 # CampusSwap 校园二手交易平台 接口文档
 
-> 版本：v3.0（黑马点评风格统一模板）
+> 版本：v3.2（黑马点评风格统一模板）
 > 事实来源：后端 `src/main/java/com/campusswap/`（Controller 映射、DTO、VO、Entity、Service 实现、Mapper XML）与前端 `nginx-config/campusswap-frontend/assets/js/app.js`、`api.js` 实际读取的字段。
-> 覆盖：45 个接口。已实现 26 个（示例基于真实代码结构）；未实现 19 个（会话消息、评价、举报、管理，给出设计契约并标注【未实现】）。
+> 覆盖：50 个接口。已实现 45 个（示例基于真实代码结构）；未实现 5 个（站内通知，给出设计契约并标注【未实现】）。
 
 ## 目录
 
@@ -10,11 +10,12 @@
 - [一、用户模块（6 个）](#一用户模块6-个)
 - [二、商品模块（11 个）](#二商品模块11-个)
 - [三、订单模块（8 个）](#三订单模块8-个)
-- [四、会话与消息模块（6 个，未实现）](#四会话与消息模块6-个未实现)
-- [五、评价模块（4 个，未实现）](#五评价模块4-个未实现)
-- [六、举报模块（2 个，未实现）](#六举报模块2-个未实现)
-- [七、管理模块（7 个，未实现）](#七管理模块7-个未实现)
-- [八、文件上传模块（1 个）](#八文件上传模块1-个)
+- [四、会话与消息模块（6 个）](#四会话与消息模块6-个)
+- [五、评价模块（4 个）](#五评价模块4-个)
+- [六、文件上传模块（1 个）](#六文件上传模块1-个)
+- [七、举报模块（2 个）](#七举报模块2-个)
+- [八、管理模块（7 个）](#八管理模块7-个)
+- [九、站内通知模块（5 个，未实现）](#九站内通知模块5-个未实现)
 - [附录 A：状态枚举与前后端映射](#附录-a状态枚举与前后端映射)
 - [附录 B：订单状态机与时序](#附录-b订单状态机与时序)
 - [附录 C：遗留问题（代码 bug）](#附录-c遗留问题代码-bug)
@@ -123,26 +124,31 @@ Authorization: Bearer <token>
 | 3.6 | 订单 | POST | `/api/v1/orders/{orderId}/confirm` | 已实现 |
 | 3.7 | 订单 | POST | `/api/v1/orders/{orderId}/ship` | 已实现 |
 | 3.8 | 订单 | POST | `/api/v1/orders/{orderId}/reject` | 已实现 |
-| 4.1 | 会话 | POST | `/api/v1/conversations` | 未实现 |
-| 4.2 | 会话 | GET | `/api/v1/conversations` | 未实现 |
-| 4.3 | 会话 | GET | `/api/v1/conversations/{conversationId}` | 未实现 |
-| 4.4 | 会话 | GET | `/api/v1/conversations/{conversationId}/messages` | 未实现 |
-| 4.5 | 会话 | POST | `/api/v1/conversations/{conversationId}/messages` | 未实现 |
-| 4.6 | 会话 | POST | `/api/v1/conversations/{conversationId}/read` | 未实现 |
-| 5.1 | 评价 | POST | `/api/v1/orders/{orderId}/reviews` | 未实现 |
-| 5.2 | 评价 | GET | `/api/v1/orders/{orderId}/reviews` | 未实现 |
-| 5.3 | 评价 | GET | `/api/v1/commodities/{commodityId}/reviews` | 未实现 |
-| 5.4 | 评价 | GET | `/api/v1/users/{userId}/reviews` | 未实现 |
-| 6.1 | 举报 | POST | `/api/v1/reports` | 未实现 |
-| 6.2 | 举报 | GET | `/api/v1/reports` | 未实现 |
-| 7.1 | 管理 | GET | `/api/v1/admin/commodities/pending` | 未实现 |
-| 7.2 | 管理 | POST | `/api/v1/admin/commodities/{id}/audit` | 未实现 |
-| 7.3 | 管理 | GET | `/api/v1/admin/reports` | 未实现 |
-| 7.4 | 管理 | POST | `/api/v1/admin/reports/{id}/handle` | 未实现 |
-| 7.5 | 管理 | GET | `/api/v1/admin/users` | 未实现 |
-| 7.6 | 管理 | POST | `/api/v1/admin/users/{id}/ban` | 未实现 |
-| 7.7 | 管理 | POST | `/api/v1/admin/users/{id}/unban` | 未实现 |
-| 8.1 | 文件 | POST | `/api/v1/files/images` | 已实现 |
+| 4.1 | 会话 | POST | `/api/v1/conversations` | 已实现 |
+| 4.2 | 会话 | GET | `/api/v1/conversations` | 已实现 |
+| 4.3 | 会话 | GET | `/api/v1/conversations/{conversationId}` | 已实现 |
+| 4.4 | 会话 | GET | `/api/v1/conversations/{conversationId}/messages` | 已实现 |
+| 4.5 | 会话 | POST | `/api/v1/conversations/{conversationId}/messages` | 已实现 |
+| 4.6 | 会话 | POST | `/api/v1/conversations/{conversationId}/read` | 已实现 |
+| 5.1 | 评价 | POST | `/api/v1/orders/{orderId}/reviews` | 已实现 |
+| 5.2 | 评价 | GET | `/api/v1/orders/{orderId}/reviews` | 已实现 |
+| 5.3 | 评价 | GET | `/api/v1/commodities/{commodityId}/reviews` | 已实现 |
+| 5.4 | 评价 | GET | `/api/v1/users/{userId}/reviews` | 已实现 |
+| 6.1 | 文件 | POST | `/api/v1/files/images` | 已实现 |
+| 7.1 | 举报 | POST | `/api/v1/reports` | 已实现 |
+| 7.2 | 举报 | GET | `/api/v1/reports` | 已实现 |
+| 8.1 | 管理 | GET | `/api/v1/admin/commodities/pending` | 已实现 |
+| 8.2 | 管理 | POST | `/api/v1/admin/commodities/{id}/audit` | 已实现 |
+| 8.3 | 管理 | GET | `/api/v1/admin/reports` | 已实现 |
+| 8.4 | 管理 | POST | `/api/v1/admin/reports/{id}/handle` | 已实现 |
+| 8.5 | 管理 | GET | `/api/v1/admin/users` | 已实现 |
+| 8.6 | 管理 | POST | `/api/v1/admin/users/{id}/ban` | 已实现 |
+| 8.7 | 管理 | POST | `/api/v1/admin/users/{id}/unban` | 已实现 |
+| 9.1 | 通知 | GET | `/api/v1/notifications` | 未实现 |
+| 9.2 | 通知 | GET | `/api/v1/notifications/unread-count` | 未实现 |
+| 9.3 | 通知 | POST | `/api/v1/notifications/{notificationId}/read` | 未实现 |
+| 9.4 | 通知 | POST | `/api/v1/notifications/read-all` | 未实现 |
+| 9.5 | 通知 | DELETE | `/api/v1/notifications/{notificationId}` | 未实现 |
 
 ## 一、用户模块（6 个）
 
@@ -667,7 +673,7 @@ Query：
 | campus | string | 否 | 校区，精确匹配 |
 | tradeMode | string | 否 | `MEETUP` / `DELIVERY` |
 | sort | string | 否 | `price_asc` / `price_desc` / `hot`，其它值按创建时间倒序 |
-| page | integer | 否 | 页码，默认 1 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
 | size | integer | 否 | 每页条数，默认 12 |
 
 **响应示例**
@@ -1030,12 +1036,13 @@ Body（`application/json`）：
 
 **备注**
 
-- 商品真实落库，但响应 `id` 为 `null`，前端发布成功后回到首页而不是详情页。
-- 事务提交后清理「我的商品」与分类列表缓存。
+- 商品落库后状态为 `PENDING_REVIEW`（先审后发），需管理员审核通过（§8.2）才置 `ON_SALE` 上架展示。
+- 事务提交后清理「我的商品」缓存；因商品尚未上架，不写入商品详情缓存（审核通过后由 8.2 写入）。
+- 响应 `id` 为真实商品 ID。
 
 **注意**
 
-- 发布成功后 `data.id` 为真实商品 ID，前端可直接跳转 `#/item/{id}`；`status`、`publishedAt`、`createdAt`、`updatedAt` 仍未回填，为 `null`。
+- 发布成功后 `data.id` 为真实商品 ID，前端可直接跳转 `#/item/{id}`；`status`、`publishedAt`、`createdAt`、`updatedAt` 仍未回填，为 `null`（数据库已落库 `PENDING_REVIEW`）。
 
 ### 2.5 编辑商品
 
@@ -1264,7 +1271,7 @@ Query：
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
 | status | string | 否 | 商品状态过滤，空串表示全部 |
-| page | integer | 否 | 页码，默认 1 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
 | size | integer | 否 | 每页条数，Controller 默认 50 |
 
 **响应示例**
@@ -1364,7 +1371,7 @@ Query：
 | data[].tradeMode | string | 交付方式 |
 | data[].location | string | 交付地点 |
 | data[].campus | string | 校区 |
-| data[].status | string | `ON_SALE` / `OFF_SHELF` / `SOLD` / `RESERVED` |
+| data[].status | string | `PENDING_REVIEW` / `ON_SALE` / `OFF_SHELF` / `SOLD` / `RESERVED` / `REJECTED` |
 | data[].images | string[] | 图片数组，可能为空数组 |
 | data[].coverUrl | string | 封面，可能为 `null` |
 | data[].viewCount | integer | 浏览量 |
@@ -1529,8 +1536,8 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| page | integer | 否 | 页码，默认 1 |
-| size | integer | 否 | 每页条数，默认 10 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
+| size | integer | 是 | 每页条数；未设默认值，必须传（service 内空值兜底 10） |
 
 **响应示例**
 
@@ -2263,16 +2270,16 @@ Body（`application/json`）：
 - 订单置 `REJECTED`，`cancelBy = SELLER`，写入 `reject_reason`，商品恢复 `ON_SALE`。
 - 拒绝后买家可在订单列表看到拒绝理由（来自 `rejectReason`）。
 
-## 四、会话与消息模块（6 个，未实现）
+## 四、会话与消息模块（6 个）
 
-> 本模块 6 个接口后端均未实现：`ConversationController` 仅有类级 `@RequestMapping("/conversation")`，`MessageController` 仅有 `/message`，没有方法映射。前端消息页当前使用本地 Mock，未调用这些接口。
-> 以下为**设计契约**：路径、字段与前端页面读取的字段（`peerName`、`peerAvatar`、`itemTitle`、`lastMessagePreview`、`lastMessageAt`、`unread`、`senderId`、`content`、`createdAt`）保持一致，便于后续直接接入。
+> 本模块 6 个接口由 `ConversationController` 实现，聊天实时帧由 WebSocket 的 `ChatSocketHandler` 推送；`MessageController` 仍为空类。前端消息页已接入真实接口，不再使用本地 Mock。
+> 下列字段即前端消息页实际读取的字段（`peerName`、`peerAvatar`、`itemTitle`、`lastMessagePreview`、`lastMessageAt`、`unread`、`senderId`、`senderName`、`content`、`type`、`createdAt`），示例值取自真实响应结构。
 
 ### 4.1 创建会话
 
 围绕某个商品与对方建立（或复用）一个聊天会话。
 
-**【未实现】** 当前调用：已登录返回 HTTP 404 默认错误体；未登录返回 HTTP 401。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -2326,8 +2333,8 @@ Body（`application/json`）：
 | data.peerId | integer | 对方用户 ID |
 | data.peerName | string | 对方昵称 |
 | data.peerAvatar | string | 对方头像 |
-| data.lastMessagePreview | string | 最后一条消息摘要，新会话为 `null` |
-| data.lastMessageAt | string | 最后消息时间，新会话为 `null` |
+| data.lastMessagePreview | string | 最后一条消息摘要；新建会话时为「您与{对方昵称}的会话」 |
+| data.lastMessageAt | string | 最后消息时间；新建会话时取会话创建时间 |
 | data.unread | integer | 当前用户未读数 |
 | data.status | string | `ACTIVE` / `CLOSED` |
 | data.createdAt | string | 创建时间 |
@@ -2339,19 +2346,19 @@ Body（`application/json`）：
 | --- | --- | --- |
 | false | 请先登录 | 未携带 token（HTTP 401） |
 | false | 商品不存在 | `commodityId` 无效 |
-| false | 不能与自己发起会话 | `peerId` 等于当前用户 |
-| false | 会话已关闭 | 已存在会话但状态为 `CLOSED` |
+| false | 卖家不能与自己会话 | 当前用户就是该商品的卖家 |
+| false | 对方不是该商品卖家 | `peerId` 与商品 `sellerId` 不一致 |
 
 **备注**
 
 - 同一商品 + 同一买卖双方只保留一个会话，重复创建返回已有会话。
-- 未实现前，前端使用 `CampusMock.chat` 在 localStorage 中模拟。
+- 校验顺序：商品 ID 为空 → 对方 ID 为空 → 对方用户不存在 → 商品不存在 → 对方不是该商品卖家 → 卖家不能与自己会话；已存在 ACTIVE 会话时直接复用并返回同一 ID。
 
 ### 4.2 我的会话列表
 
-分页返回当前用户参与的所有会话，按最后消息时间倒序。
+分页返回当前用户参与的所有会话。当前实现未显式 `ORDER BY`，按主键顺序返回，前端按 `lastMessageAt` 自行排序（见附录 C）。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -2369,8 +2376,8 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| page | integer | 否 | 页码，默认 1 |
-| size | integer | 否 | 每页条数，默认 20 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
+| size | integer | 是 | 每页条数；未设默认值，必须传（service 内空值兜底 10） |
 
 **响应示例**
 
@@ -2442,7 +2449,7 @@ Query：
 
 返回单个会话信息。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -2508,7 +2515,7 @@ Path：
 
 按时间分页拉取某会话的消息。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -2532,7 +2539,7 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| page | integer | 否 | 页码，默认 1（按时间倒序取页，前端再反转） |
+| page | integer | 否 | 页码，必填；@RequestParam 未设默认值，按时间倒序取页，前端再反转 |
 | size | integer | 否 | 每页条数，默认 30 |
 
 **响应示例**
@@ -2547,7 +2554,7 @@ Query：
       "conversationId": 301,
       "senderId": 2,
       "senderName": "阿泽",
-      "type": "TEXT",
+      "type": null,
       "content": "同学你好，这台 iPad 还在吗？",
       "status": "NORMAL",
       "createdAt": "2026-11-23T19:05:00"
@@ -2557,7 +2564,7 @@ Query：
       "conversationId": 301,
       "senderId": 1,
       "senderName": "小满",
-      "type": "TEXT",
+      "type": null,
       "content": "在的，周六下午三点东门可以吗？",
       "status": "NORMAL",
       "createdAt": "2026-11-23T19:12:00"
@@ -2598,7 +2605,7 @@ Query：
 
 在当前会话中发送一条消息。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -2622,8 +2629,8 @@ Body（`application/json`）：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| content | string | 是 | 消息内容，文本不超过 500 字；图片类型时为 URL |
-| type | string | 否 | `TEXT`（默认）/ `IMAGE` |
+| content | string | 是 | 消息正文，纯文本，最多 500 字；超长返回「内容不能超过500个字符」。当前实现不支持图片消息 |
+| type | string | 否 | 预留字段；当前实现未写入，响应中 `type` 恒为 `null`（见附录 C） |
 
 **响应示例**
 
@@ -2636,7 +2643,7 @@ Body（`application/json`）：
     "conversationId": 301,
     "senderId": 2,
     "senderName": "阿泽",
-    "type": "TEXT",
+    "type": null,
     "content": "好的，就周六下午三点。",
     "status": "NORMAL",
     "createdAt": "2026-11-23T19:15:00"
@@ -2671,14 +2678,14 @@ Body（`application/json`）：
 
 **备注**
 
-- 发送成功后应更新会话的 `last_message_at`、`last_message_preview`，并给对方未读数 +1。
+- 发送成功后给对方未读数 +1，并通过 WebSocket 推 `NEW_MESSAGE` 帧。当前实现未回写会话的 `last_message_at` / `last_message_preview`，会话列表摘要停留在建会话时的文案（见附录 C）。
 - 前端当前在发送后本地追加气泡，接入后改为使用接口返回值。
 
 ### 4.6 标记会话已读
 
 把当前用户在该会话的未读数清零。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -2730,15 +2737,15 @@ Path：
 
 - 按当前身份清 `buyer_unread` 或 `seller_unread`，不修改对方未读数。
 
-## 五、评价模块（4 个，未实现）
+## 五、评价模块（4 个）
 
-> `ReviewController` 仅有类级 `@RequestMapping("/review")`，4 个接口均未实现，当前调用返回 404。
+> `ReviewController` 已实现全部 4 个接口；评价数据落 `review` 表，提交后同步更新被评价人的 `rating_avg` 与 `rating_count`。
 
 ### 5.1 提交评价
 
 订单完成后，买卖双方互相评价。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -2801,8 +2808,8 @@ Body（`application/json`）：
 | data.orderId | integer | 订单 ID |
 | data.itemId | integer | 商品 ID（冗余，便于商品页聚合） |
 | data.reviewerId | integer | 评价人 ID |
-| data.reviewerNickname | string | 评价人昵称，匿名时返回「匿名用户」 |
-| data.reviewerAvatar | string | 评价人头像，匿名时为空串 |
+| data.reviewerNickname | string | 评价人昵称；当前实现未做匿名脱敏，`anonymous = true` 时仍返回真实昵称 |
+| data.reviewerAvatar | string | 评价人头像；当前实现未做匿名脱敏 |
 | data.revieweeId | integer | 被评价人 ID |
 | data.role | string | `BUYER_TO_SELLER` / `SELLER_TO_BUYER` |
 | data.rating | integer | 星级 1~5 |
@@ -2819,21 +2826,21 @@ Body（`application/json`）：
 | --- | --- | --- |
 | false | 请先登录 | 未携带 token（HTTP 401） |
 | false | 订单不存在 | 订单 ID 无效 |
-| false | 订单未完成，暂不能评价 | 订单状态不是 `COMPLETED` |
-| false | 无权评价该订单 | 当前用户不是买卖双方 |
-| false | 已评价，请勿重复提交 | 同一用户对同一订单已评价 |
-| false | 评分需在 1~5 之间 | `rating` 越界 |
+| false | 订单状态错误 | 订单状态不是 `COMPLETED` |
+| false | 无权限查看该订单的评价 | 当前用户不是买卖双方 |
+| false | 订单 ID 为空 | 路径参数 `orderId` 缺失 |
+| false | 评分必须在 1 到 5 之间 | `rating` 为空或不在 1~5 |
 
 **备注**
 
-- 每个订单双方各可评价一次。
+- 同一订单买卖双方各提交一条评价，用 `role` 区分方向；当前实现未做重复提交校验，同一用户对同一订单可重复提交（见附录 C）。
 - 评价写入后应更新被评价人的 `rating_avg`、`rating_count`。
 
 ### 5.2 查看订单评价
 
 查看某订单下双方的评价。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -2893,7 +2900,7 @@ Path：
       "createdAt": "2026-11-24T10:05:00"
     }
   ],
-  "total": 2
+  "total": null
 }
 ```
 
@@ -2902,7 +2909,7 @@ Path：
 | 字段名 | 类型 | 说明 |
 | --- | --- | --- |
 | data[] | object | 评价对象，字段同 5.1 |
-| total | integer | 该订单评价条数（最多 2 条） |
+| total | null | 固定 `null` —— 该接口不分页，`Result.ok(list)` 未回填 total |
 
 **失败情况**
 
@@ -2918,9 +2925,9 @@ Path：
 
 ### 5.3 商品评价列表
 
-分页查看某商品收到的评价（买家对卖家的评价）。
+分页查看某商品的评价（按 `item_id` 聚合，不区分买家评价卖家还是卖家评价买家）。
 
-**【未实现】** 当前调用返回 HTTP 404（该路径在拦截器白名单内，但仍无映射）。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -2938,8 +2945,8 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| page | integer | 否 | 页码，默认 1 |
-| size | integer | 否 | 每页条数，默认 10 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
+| size | integer | 是 | 每页条数；未设默认值，必须传（service 内空值兜底 10） |
 
 **响应示例**
 
@@ -2986,11 +2993,11 @@ Query：
 
 - 白名单接口，可匿名访问。
 
-### 5.4 用户收到的评价
+### 5.4 用户评价列表
 
-分页查看某用户收到的评价。
+分页查看某用户的评价。注意：当前实现按 `reviewer_id` 过滤，返回的是该用户「发出」的评价；按 `reviewee_id` 统计「收到的评价」尚未实现（见附录 C）。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -3008,8 +3015,8 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| page | integer | 否 | 页码，默认 1 |
-| size | integer | 否 | 每页条数，默认 10 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
+| size | integer | 是 | 每页条数；未设默认值，必须传（service 内空值兜底 10） |
 
 **响应示例**
 
@@ -3044,7 +3051,7 @@ Query：
 | 字段名 | 类型 | 说明 |
 | --- | --- | --- |
 | data[] | object | 评价对象，字段同 5.1 |
-| total | integer | 该用户收到的评价总数 |
+| total | integer | 该用户发出的评价总数 |
 
 **失败情况**
 
@@ -3054,17 +3061,75 @@ Query：
 
 **备注**
 
-- 平均星级与评价数建议直接使用 `GET /users/{userId}` 扩展字段，避免前端二次计算。
+- `user` 表已有 `rating_avg` / `rating_count` 字段，但 `GET /users/{userId}`（`OtherUserInfoVo`）未返回，前端目前无法直接展示平均星级与评价总数（见附录 C）。
 
-## 六、举报模块（2 个，未实现）
+## 六、文件上传模块（1 个）
 
-> `ReportController` 仅有类级 `@RequestMapping("/report")`，2 个接口均未实现，当前调用返回 404。
+### 6.1 上传图片
 
-### 6.1 提交举报
+上传图片到阿里云 OSS，返回公网访问地址；商品图与头像共用。
+
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
+
+**请求方式**：`POST`
+
+**请求路径**：`/api/v1/files/images`
+
+**请求参数**
+
+Header：
+
+| 参数名 | 类型 | 是否必填 | 说明 |
+| --- | --- | --- | --- |
+| Authorization | string | 是 | `Bearer <token>` |
+
+Body（`multipart/form-data`）：
+
+| 参数名 | 类型 | 是否必填 | 说明 |
+| --- | --- | --- | --- |
+| file | file | 是 | 图片文件，单文件上限 5MB |
+
+**响应示例**
+
+```json
+{
+  "success": true,
+  "errorMsg": null,
+  "data": {
+    "url": "https://campus-swap-26dyq.oss-cn-beijing.aliyuncs.com/uploads/7f3c1a2b9d8e4f60a1b2c3d4e5f60718.jpg"
+  },
+  "total": null
+}
+```
+
+**响应字段说明**
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| data.url | string | OSS 公网地址，可直接用于 `images` 或 `avatar` |
+| total | null | 固定 `null` |
+
+**失败情况**
+
+| success | errorMsg | 触发条件 |
+| --- | --- | --- |
+| false | 请先登录 | 未携带 token（HTTP 401） |
+| false | 服务器异常 | 文件超过 5MB、OSS 上传失败等未捕获异常 |
+
+**备注**
+
+- 对象名为 `uploads/<uuid>.<ext>`，`Content-Type` 按真实文件类型设置。
+- bucket `campus-swap-26dyq`，地域 `cn-beijing`。
+
+## 七、举报模块（2 个）
+
+> `ReportController` 已实现 2 个接口：提交举报、查看我的举报记录。以下请求参数与响应字段均来自真实代码。
+
+### 7.1 提交举报
 
 举报商品、用户或消息。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -3138,22 +3203,20 @@ Body（`application/json`）：
 
 | success | errorMsg | 触发条件 |
 | --- | --- | --- |
-| false | 请先登录 | 未携带 token（HTTP 401） |
-| false | 举报目标不存在 | `targetId` 无效 |
+| false | 用户未登录 | 未携带 token 或上下文无用户（HTTP 401） |
+| false | 举报目标不能为空 | `targetType` / `targetId` 为空，或 `targetId = 0` |
 | false | 不能举报自己 | `targetType = USER` 且目标是自己 |
-| false | 请选择举报原因 | `reasonType` 为空 |
-| false | 请勿重复举报 | 同一目标在 24 小时内已举报 |
 
 **备注**
 
 - 举报后商品 `report_count + 1`。
 - 前端管理页占位数据中的 `type`、`target`、`reason`、`time` 分别对应 `targetType`、`targetTitle`、`reasonType`、`createdAt`。
 
-### 6.2 我的举报记录
+### 7.2 我的举报记录
 
 分页查看当前用户提交的举报。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -3171,8 +3234,8 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| page | integer | 否 | 页码，默认 1 |
-| size | integer | 否 | 每页条数，默认 10 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
+| size | integer | 是 | 每页条数；未设默认值，必须传（service 内空值兜底 10） |
 
 **响应示例**
 
@@ -3220,15 +3283,15 @@ Query：
 
 - 仅返回 `reporter_id = 当前用户` 的记录。
 
-## 七、管理模块（7 个，未实现）
+## 八、管理模块（7 个）
 
-> 管理接口全部未实现（`AdminLogController` 仅有 `/admin-log` 类级映射），当前调用返回 404。前端管理页为 P1 占位，未接入。以下为设计契约，统一要求 `role = ADMIN` 或 `SUPER_ADMIN`，否则返回 `success:false`。
+> `AdminController` 已实现 7 个接口（待审核商品、审核商品、举报处理队列、处理举报、用户列表、封禁用户、解封用户），统一要求 `role = ADMIN` 或 `SUPER_ADMIN`，否则返回 `success:false`、`errorMsg = 无权限访问`。以下请求参数与响应字段均来自真实代码。
 
-### 7.1 待审核商品队列
+### 8.1 待审核商品队列
 
 分页查看待审核商品。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -3246,8 +3309,8 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| page | integer | 否 | 页码，默认 1 |
-| size | integer | 否 | 每页条数，默认 20 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
+| size | integer | 是 | 每页条数；未设默认值，必须传（service 内空值兜底 10） |
 
 **响应示例**
 
@@ -3300,13 +3363,13 @@ Query：
 
 **备注**
 
-- 当前商品发布流程直接置 `ON_SALE`，并未写入 `PENDING_REVIEW`，该队列需配合「先审后发」改造。
+- 商品发布流程已实现「先审后发」：发布即写入 `PENDING_REVIEW`，本队列返回所有待审核商品，按 `created_at` 升序。
 
-### 7.2 审核商品
+### 8.2 审核商品
 
 通过或驳回待审核商品。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -3365,14 +3428,15 @@ Body（`application/json`）：
 
 **备注**
 
-- 通过后商品置 `ON_SALE`；驳回后置 `REJECTED` 并记录原因。
-- 操作应写入管理审计日志。
+- 通过后商品置 `ON_SALE` 并回填 `published_at`，事务提交后写入商品详情缓存；驳回后置 `REJECTED` 并记录原因、删除可能存在的缓存。
+- 两种情况下均清理卖家「我的商品」缓存，使状态变化即时可见。
+- 操作写入管理审计日志。
 
-### 7.3 举报处理队列
+### 8.3 举报处理队列
 
 分页查看待处理举报。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -3391,8 +3455,8 @@ Query：
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
 | status | string | 否 | `PENDING` / `ACCEPTED` / `REJECTED`，默认 `PENDING` |
-| page | integer | 否 | 页码，默认 1 |
-| size | integer | 否 | 每页条数，默认 20 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
+| size | integer | 是 | 每页条数；未设默认值，必须传（service 内空值兜底 10） |
 
 **响应示例**
 
@@ -3449,11 +3513,11 @@ Query：
 
 - 建议按 `createdAt` 升序，先到先处理。
 
-### 7.4 处理举报
+### 8.4 处理举报
 
 对举报作出受理/驳回与处置动作。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -3516,11 +3580,11 @@ Body（`application/json`）：
 - 处置为 `TAKE_DOWN` 时联动商品下架；`BAN` 时联动用户封禁。
 - 写入 `handler_id`、`handled_at` 与管理审计日志。
 
-### 7.5 用户列表
+### 8.5 用户列表
 
 分页查看平台用户。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -3540,8 +3604,8 @@ Query：
 | --- | --- | --- | --- |
 | keyword | string | 否 | 昵称或学号模糊搜索 |
 | status | string | 否 | `ACTIVE` / `LIMITED` / `MUTED` / `BANNED` / `DELETED` |
-| page | integer | 否 | 页码，默认 1 |
-| size | integer | 否 | 每页条数，默认 20 |
+| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
+| size | integer | 是 | 每页条数；未设默认值，必须传（service 内空值兜底 10） |
 
 **响应示例**
 
@@ -3602,11 +3666,11 @@ Query：
 
 - 手机号等敏感字段仅管理端可见。
 
-### 7.6 封禁用户
+### 8.6 封禁用户
 
 封禁或限制用户账号。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -3668,11 +3732,11 @@ Body（`application/json`）：
 - 封禁后用户 `status = BANNED`，同时清理其登录 token。
 - 需写管理审计日志。
 
-### 7.7 解封用户
+### 8.7 解封用户
 
 解除用户封禁。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -3731,17 +3795,36 @@ Body（`application/json`）：
 
 - 解封后用户 `status = ACTIVE`，可正常登录。
 
-## 八、文件上传模块（1 个）
+## 九、站内通知模块（5 个，未实现）
 
-### 8.1 上传图片
+站内通知把「订单状态变化、商品审核结果、举报处理结果」等事件沉淀成可回查的消息中心。它与第四节的聊天消息是两条独立链路：聊天消息落 `message` 表、走 4.4 / 4.5 拉取，站内通知落 `notification` 表、走本章接口拉取；两者只在「消息」页并列展示，不共用 ID，也不共用未读计数。
 
-上传图片到阿里云 OSS，返回公网访问地址；商品图与头像共用。
+**【未实现】** `NotificationController` 目前只有类级 `@RequestMapping("/notification")`、类体为空；`INotificationService` / `NotificationServiceImpl` 仅继承 MyBatis-Plus 默认 CRUD，没有任何业务方法；`notification` 表与 `Notification` 实体已建（字段见下表）。以下 5 个接口为设计契约，当前调用返回 HTTP 404，前端尚未接入。
 
-**【已实现】** 后端已实现，以下请求参数与响应字段均来自真实代码。
+另需注意：`TradeOrderServiceImpl.payOrder()` 等业务动作目前既不写通知表、也不推送 WebSocket，因此补完下面这些接口后，还要在每个业务动作里插入一次「落库 + 事务提交后推送」，通知才会有内容。
 
-**请求方式**：`POST`
+**通知类型与触发时机**
 
-**请求路径**：`/api/v1/files/images`
+| type | 触发事件 | 接收人 | refId 含义 | 当前是否已触发 |
+| --- | --- | --- | --- | --- |
+| `ORDER_PAID` | 买家支付成功（3.4） | 卖家 | orderId | 否 |
+| `ORDER_SHIPPED` | 卖家发货（3.7） | 买家 | orderId | 否 |
+| `ORDER_CONFIRMED` | 买家确认收货（3.6） | 卖家 | orderId | 否 |
+| `ORDER_CANCELLED` | 买家取消 / 卖家拒单 / 超时自动取消（3.5） | 交易双方各一条 | orderId | 否 |
+| `ITEM_AUDITED` | 商品审核通过或驳回（8.2） | 卖家 | itemId | 否 |
+| `REPORT_RESULT` | 举报处理完成（8.4） | 举报人 | reportId | 否 |
+
+实体注释里还提到 `ORDER_UPDATED`，可作上表订单类通知的统一兜底类型：前端只要判断 `type` 不属于 `NEW_MESSAGE`，就按站内通知渲染。
+
+### 9.1 获取我的通知列表
+
+分页拉取当前登录用户收到的站内通知，按创建时间倒序。
+
+**【未实现】** 当前调用返回 HTTP 404。
+
+**请求方式**：`GET`
+
+**请求路径**：`/api/v1/notifications`
 
 **请求参数**
 
@@ -3751,11 +3834,89 @@ Header：
 | --- | --- | --- | --- |
 | Authorization | string | 是 | `Bearer <token>` |
 
-Body（`multipart/form-data`）：
+Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| file | file | 是 | 图片文件，单文件上限 5MB |
+| page | integer | 否 | 页码，从 1 开始，默认 1 |
+| size | integer | 否 | 每页条数，默认 20，最大 50 |
+| type | string | 否 | 按通知类型过滤，取值见上表，如 `ORDER_PAID` |
+| readFlag | boolean | 否 | 传 `false` 只看未读；不传则全部 |
+
+**响应示例**
+
+```json
+{
+  "success": true,
+  "errorMsg": null,
+  "data": [
+    {
+      "id": 1001,
+      "type": "ORDER_PAID",
+      "title": "买家已付款",
+      "content": "「iPad 第 9 代 64G WiFi 深空灰」买家已支付 2199.00 元，请尽快约定交易时间。",
+      "readFlag": false,
+      "refId": 88,
+      "createdAt": "2026-11-28T17:20:11"
+    },
+    {
+      "id": 998,
+      "type": "ITEM_AUDITED",
+      "title": "商品审核通过",
+      "content": "你发布的「斯伯丁篮球 7 号」已通过审核并上架。",
+      "readFlag": true,
+      "refId": 9021,
+      "createdAt": "2026-11-28T09:12:40"
+    }
+  ],
+  "total": 12
+}
+```
+
+**响应字段说明**
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| id | integer | 通知 ID |
+| type | string | 通知类型，见上表枚举 |
+| title | string | 通知标题，列表页主文案 |
+| content | string | 通知正文，建议一行内展示，超出省略 |
+| readFlag | boolean | 是否已读；`false` 时列表显示未读圆点 |
+| refId | integer | 关联业务 ID，点击通知按 `type` 跳转对应详情页 |
+| createdAt | string | 创建时间，无时区 ISO 字符串 |
+| total | integer | 分页总条数（响应顶层，不在 `data` 里） |
+
+**失败情况**
+
+| success | errorMsg | 触发条件 |
+| --- | --- | --- |
+| false | 请先登录 | 未携带 token（HTTP 401） |
+| false | 参数类型错误: page | page / size / readFlag 传了非数字或非布尔值 |
+
+**备注**
+
+- 只返回 `user_id = 当前登录用户` 且 `deleted = 0` 的记录，不返回别人的通知。
+- 分页遵循「通用说明 5」：`data` 是当前页数组，`total` 在响应顶层，不是 `{records, total}` 包装。
+- 返回的 VO 不含 `userId` / `deleted` / `updatedAt`，前端不需要也不应依赖这三个字段。
+- 通知内容在写入时就已定稿（标题、正文都存表），列表不做二次渲染，避免历史通知随商品改名而变。
+
+### 9.2 获取未读通知数量
+
+给顶栏 / 「消息」页 tab 的红点用，只返回一个数字。
+
+**【未实现】** 当前调用返回 HTTP 404。
+
+**请求方式**：`GET`
+
+**请求路径**：`/api/v1/notifications/unread-count`
+
+**请求参数**
+
+Header：
+
+| 参数名 | 类型 | 是否必填 | 说明 |
+| --- | --- | --- | --- |
+| Authorization | string | 是 | `Bearer <token>` |
 
 **响应示例**
 
@@ -3764,7 +3925,7 @@ Body（`multipart/form-data`）：
   "success": true,
   "errorMsg": null,
   "data": {
-    "url": "https://campus-swap-26dyq.oss-cn-beijing.aliyuncs.com/uploads/7f3c1a2b9d8e4f60a1b2c3d4e5f60718.jpg"
+    "unread": 3
   },
   "total": null
 }
@@ -3774,7 +3935,63 @@ Body（`multipart/form-data`）：
 
 | 字段名 | 类型 | 说明 |
 | --- | --- | --- |
-| data.url | string | OSS 公网地址，可直接用于 `images` 或 `avatar` |
+| unread | integer | 未读通知总数；无未读时为 0，不是 `null` |
+| total | null | 固定 `null`（非分页接口） |
+
+**失败情况**
+
+| success | errorMsg | 触发条件 |
+| --- | --- | --- |
+| false | 请先登录 | 未携带 token（HTTP 401） |
+
+**备注**
+
+- 等价于 `select count(*) from notification where user_id = ? and read_flag = 0 and deleted = 0`。
+- 建议与 9.6 推送配合：收到推送时本地 +1 立即刷新红点，进入「消息」页或刷新页面时再调本接口校正，不要只靠本地累加。
+- 与 4.2 会话列表的未读是两套数字，不要相加成一个角标；顶栏「消息」角标可以显示两者之和，但点击后应分两组展示。
+
+### 9.3 标记单条通知已读
+
+用户点开某条通知时调用。
+
+**【未实现】** 当前调用返回 HTTP 404。
+
+**请求方式**：`POST`
+
+**请求路径**：`/api/v1/notifications/{notificationId}/read`
+
+**请求参数**
+
+Header：
+
+| 参数名 | 类型 | 是否必填 | 说明 |
+| --- | --- | --- | --- |
+| Authorization | string | 是 | `Bearer <token>` |
+
+Path：
+
+| 参数名 | 类型 | 是否必填 | 说明 |
+| --- | --- | --- | --- |
+| notificationId | integer | 是 | 通知 ID |
+
+**响应示例**
+
+```json
+{
+  "success": true,
+  "errorMsg": null,
+  "data": null,
+  "total": null
+}
+```
+
+**响应字段说明**
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| success | boolean | 是否标记成功 |
+| errorMsg | string | 失败文案 |
+| data | null | 无业务数据 |
 | total | null | 固定 `null` |
 
 **失败情况**
@@ -3782,12 +3999,136 @@ Body（`multipart/form-data`）：
 | success | errorMsg | 触发条件 |
 | --- | --- | --- |
 | false | 请先登录 | 未携带 token（HTTP 401） |
-| false | 服务器异常 | 文件超过 5MB、OSS 上传失败等未捕获异常 |
+| false | 通知不存在 | ID 无效，或 `deleted = 1` |
+| false | 无权操作该通知 | `user_id` 不是当前登录用户 |
 
 **备注**
 
-- 对象名为 `uploads/<uuid>.<ext>`，`Content-Type` 按真实文件类型设置。
-- bucket `campus-swap-26dyq`，地域 `cn-beijing`。
+- 幂等：已读的通知再调一次仍返回 `success = true`，前端可以在 onload 时无脑调用，不必先判断 `readFlag`。
+- 只改 `read_flag` 与 `updated_at`，不改标题和正文，避免「点开后历史文案被重写」。
+
+### 9.4 全部标记已读
+
+「消息」页右上角「全部已读」。
+
+**【未实现】** 当前调用返回 HTTP 404。
+
+**请求方式**：`POST`
+
+**请求路径**：`/api/v1/notifications/read-all`
+
+**请求参数**
+
+Header：
+
+| 参数名 | 类型 | 是否必填 | 说明 |
+| --- | --- | --- | --- |
+| Authorization | string | 是 | `Bearer <token>` |
+
+**响应示例**
+
+```json
+{
+  "success": true,
+  "errorMsg": null,
+  "data": {
+    "updated": 8
+  },
+  "total": null
+}
+```
+
+**响应字段说明**
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| updated | integer | 本次实际置为已读的条数；原本已读的不计入，`0` 表示没有未读 |
+| total | null | 固定 `null` |
+
+**失败情况**
+
+| success | errorMsg | 触发条件 |
+| --- | --- | --- |
+| false | 请先登录 | 未携带 token（HTTP 401） |
+
+**备注**
+
+- 只影响当前登录用户，不会清别人的未读。
+- 路径 `/notifications/read-all` 是字面量，与 `/notifications/{notificationId}` 不冲突；Spring 会优先匹配字面量映射，不要把它注册成 `{notificationId} = "read-all"`。
+
+### 9.5 删除通知
+
+用户左滑 / 点删除，仅对自己可见。
+
+**【未实现】** 当前调用返回 HTTP 404。
+
+**请求方式**：`DELETE`
+
+**请求路径**：`/api/v1/notifications/{notificationId}`
+
+**请求参数**
+
+Header：
+
+| 参数名 | 类型 | 是否必填 | 说明 |
+| --- | --- | --- | --- |
+| Authorization | string | 是 | `Bearer <token>` |
+
+Path：
+
+| 参数名 | 类型 | 是否必填 | 说明 |
+| --- | --- | --- | --- |
+| notificationId | integer | 是 | 通知 ID |
+
+**响应示例**
+
+```json
+{
+  "success": true,
+  "errorMsg": null,
+  "data": null,
+  "total": null
+}
+```
+
+**失败情况**
+
+| success | errorMsg | 触发条件 |
+| --- | --- | --- |
+| false | 请先登录 | 未携带 token（HTTP 401） |
+| false | 通知不存在 | ID 无效，或已删除 |
+| false | 无权操作该通知 | `user_id` 不是当前登录用户 |
+
+**备注**
+
+- 逻辑删除：只把 `deleted` 置 1，不物理删除，便于后台审计与纠纷追溯。
+- 幂等：重复删除返回 `success = true`，前端不必处理「已删除」的二次提示。
+
+### 9.6 通知实时推送（WebSocket，非 HTTP 接口）
+
+复用第四节的 `/api/v1/ws` 长连接与 token 鉴权。业务动作落库成功后，服务端向接收人推一帧：
+
+```json
+{
+  "type": "NOTIFICATION",
+  "data": {
+    "id": 1001,
+    "type": "ORDER_PAID",
+    "title": "买家已付款",
+    "content": "「iPad 第 9 代 64G WiFi 深空灰」买家已支付 2199.00 元，请尽快约定交易时间。",
+    "readFlag": false,
+    "refId": 88,
+    "createdAt": "2026-11-28T17:20:11"
+  }
+}
+```
+
+**备注**
+
+- `data` 结构与 9.1 的单条通知完全一致，前端可直接 unshift 到列表顶部，不必再拉一次列表。
+- 必须与 `NEW_MESSAGE` 分开处理：`NEW_MESSAGE` 追加聊天气泡并清会话未读；`NOTIFICATION` 只加通知红点 + toast，不要混进聊天窗口。
+- 实时帧是「尽力投递」，对方离线就丢；上线后仍以 9.2 的数量和 9.1 的列表为准，不要靠本地累加长期维持计数。
+- 推送时机必须在事务提交之后（可复用 `TransactionAfterCommitUtil.afterCommit`），否则前端收到帧立刻拉列表，可能读到尚未提交的数据。
 
 ## 附录 A：状态枚举与前后端映射
 
@@ -3808,12 +4149,13 @@ Body（`multipart/form-data`）：
 
 | 值 | 含义 | 前端文案 |
 | --- | --- | --- |
-| `PENDING_REVIEW` | 待审核（当前未写入） | — |
+| `PENDING_REVIEW` | 待审核（发布即写入，先审后发） | 待审核 |
 | `ON_SALE` | 在售 | 在售 |
 | `RESERVED` | 已下单锁定 | — |
 | `SOLD` | 已售出 | 已售出 |
 | `OFF_SHELF` | 已下架 | 已下架 |
-| `REJECTED` / `EXPIRED` / `BANNED` / `DELETED` | 驳回/过期/封禁/删除（当前未写入） | — |
+| `REJECTED` | 审核驳回（8.2 写入） | 已驳回 |
+| `EXPIRED` / `BANNED` / `DELETED` | 过期/封禁/删除（当前未写入） | — |
 
 ### A.3 商品成色
 
@@ -3894,7 +4236,7 @@ Body（`multipart/form-data`）：
 
 ## 附录 C：遗留问题（代码 bug）
 
-> 2026-11-23 第二轮核对：代码已完成一批字段修复，下列 C.1 为已解决项，C.2/C.3 为仍存在的差异。
+> 2026-11-28 第三轮核对：会话、评价、举报与管理模块已全部实现，第四、五、七、八章的状态与字段已按真实代码校正；章节顺序调整为「已实现主体（一~八）→ 待实现模块（九）」。C.1 为已解决项，C.2/C.3 为仍存在的字段差异，C.4 新增 O6–O11。
 
 ### C.1 已解决（本轮代码修复，文档已同步）
 
@@ -3934,3 +4276,9 @@ Body（`multipart/form-data`）：
 | O3 | `PATCH /commodities/{id}/status` 未传 `status` 触发 NPE | 返回「服务器异常」而非参数校验提示 |
 | O4 | `GET /users/{userId}` 返回学号与手机号未脱敏 | 隐私风险 |
 | O5 | `GET /users/me/commodities` 不填充卖家昵称/头像 | 字段存在但恒为 `null`（本人页面无需展示） |
+| O6 | `GET /users/{userId}/reviews` 按 `reviewer_id` 过滤 | 返回的是该用户「发出」的评价，不是「收到」的评价；前端用户主页需按此语义展示 |
+| O7 | 评价提交无重复校验、匿名未脱敏 | 同一用户可对同一订单重复评价；`anonymous = true` 时仍返回真实昵称与头像 |
+| O8 | 发消息不回写会话摘要 | `last_message_at` / `last_message_preview` 停留在建会话时的「您与 xx 的会话」 |
+| O9 | 会话列表无 `ORDER BY` | 按主键顺序返回，最新会话不一定排在最前，需前端自行排序 |
+| O10 | 订单动作不写通知、不推 WebSocket | 支付/发货/收货/取消均无 `notification` 记录，通知中心拿不到内容 |
+| O11 | `GET /users/{userId}` 未返回 `rating_avg`、`rating_count` | 前端无法展示平均星级与评价总数，只能显示评价条数 |

@@ -38,22 +38,6 @@ public interface IConversationService extends IService<Conversation> {
      */
     Result getConversationDetail(Integer conversationId);
 
-    /**
-     * 获取消息列表
-     * @param conversationId
-     * @param page
-     * @param size
-     * @return
-     */
-    Result getMessages(Integer conversationId, Integer page, Integer size);
-
-    /**
-     * 发送消息
-     * @param conversationId
-     * @param sendMessageDto
-     * @return
-     */
-    Result sendMessage(Integer conversationId, SendMessageDto sendMessageDto);
 
     /**
      * 标记会话为已读

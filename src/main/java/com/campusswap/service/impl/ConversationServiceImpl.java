@@ -53,9 +53,6 @@ public class ConversationServiceImpl extends ServiceImpl<ConversationMapper, Con
     private MessageMapper messageMapper;
 
     @Autowired
-    private ChatSocketHandler chatSocketHandler;
-
-    @Autowired
     private ConversationMapper conversationMapper;
     /**
      * 创建会话
@@ -176,6 +173,7 @@ public class ConversationServiceImpl extends ServiceImpl<ConversationMapper, Con
         QueryWrapper<Conversation> conversationQueryWrapper = new QueryWrapper<>();
         conversationQueryWrapper.eq("status", "ACTIVE")
                 .eq("deleted", false)
+                .orderByDesc("updated_at")
                 .and(w -> w.eq("seller_id", userId).or().eq("buyer_id", userId));
         Page<Conversation> conversationPage = (Page<Conversation>) this.list(conversationQueryWrapper);
         // 组装会话ID列表
@@ -216,102 +214,7 @@ public class ConversationServiceImpl extends ServiceImpl<ConversationMapper, Con
         return Result.ok(conversationVo);
     }
 
-    /**
-     * 获取卖家或买家会话消息列表
-     */
-    @Override
-    public Result getMessages(Integer conversationId, Integer page, Integer size) {
-        page=page==null?1:page;
-        size=size==null?10:size;
-        String token = BaseContext.getToken();
-        if (token == null){
-            return Result.fail("请先登录");
-        }
-        Conversation conversation = this.lambdaQuery().eq(Conversation::getId, conversationId).one();
-        if (conversation == null){
-            return Result.fail("会话不存在");
-        }
-        Long userId = BaseContext.getUserId();
-        Long sellerId = conversation.getSellerId();
-        Long buyerId = conversation.getBuyerId();
-        if (!userId.equals(sellerId) && !userId.equals(buyerId)){
-            return Result.fail("无权限查看");
-        }
-        PageHelper.startPage(page, size);
-        QueryWrapper<Message> messageQueryWrapper = new QueryWrapper<>();
-        Page<Message> messagePageList = (Page<Message>) messageMapper.selectList(messageQueryWrapper
-                .eq("conversation_id", conversationId)
-                .eq("status", "NORMAL")
-                .eq("deleted", false)
-                .and(w -> w.eq("sender_id", sellerId).or().eq("sender_id", buyerId))
-                .orderByDesc("created_at"));
-        Long total = messagePageList.getTotal();
-        List<MessageVo> messageVoList = messagePageList.stream().map(message -> {
-            MessageVo messageVo = new MessageVo();
-            BeanUtils.copyProperties(message, messageVo);
-            return messageVo;
-        }).toList();
-        return Result.ok(messageVoList, total);
-    }
 
-    /**
-     * 发送消息
-     */
-    @Override
-    public Result sendMessage(Integer conversationId, SendMessageDto sendMessageDto) {
-        String token = BaseContext.getToken();
-        if (token == null){
-            return Result.fail("请先登录");
-        }
-        Conversation conversation = this.lambdaQuery().eq(Conversation::getId, conversationId).one();
-        if (conversation == null){
-            return Result.fail("会话不存在");
-        }
-        Long userId = BaseContext.getUserId();
-        if (!userId.equals(conversation.getSellerId()) && !userId.equals(conversation.getBuyerId())){
-            return Result.fail("无权限查看");
-        }
-        String content = sendMessageDto.getContent();
-        if (content == null || content.isEmpty() || content.equals(" ")){
-            return Result.fail("内容不能为空");
-        }
-        if (content.length()>500)
-        {
-            return Result.fail("内容不能超过500个字符");
-        }
-        String userName = userMapper.getUserNameByUserId(userId);
-        // 组装消息返回对象
-        MessageVo messageVo = new MessageVo();
-        messageVo.setConversationId(conversationId.longValue());
-        messageVo.setSenderId(userId);
-        messageVo.setSenderName(userName);
-        messageVo.setContent(content);
-        messageVo.setStatus("NORMAL");
-        messageVo.setCreatedAt(LocalDateTime.now());
-        Message message = new Message();
-        BeanUtils.copyProperties(messageVo, message);
-        messageMapper.insert(message);
-        Long id = message.getId();
-        messageVo.setId(id);
-        // 2. 构造要发送的数据
-        Long peerId = userId.equals(conversation.getBuyerId())
-                ? conversation.getSellerId() : conversation.getBuyerId();        // 3. 推给「另一个人」
-        Map<String, Object> frame = new HashMap<>();
-        frame.put("type", "NEW_MESSAGE");
-        frame.put("data", messageVo);
-        // 4. 更新会话未读数
-        if(userId.equals(conversation.getBuyerId()))
-        {
-            this.lambdaUpdate().setSql("seller_unread = seller_unread + 1")
-                    .eq(Conversation::getId, conversationId).update();
-        }
-        else {
-            this.lambdaUpdate().setSql("buyer_unread = buyer_unread + 1")
-                    .eq(Conversation::getId, conversationId).update();
-        }
-        chatSocketHandler.sendToUser(peerId, JSONUtil.toJsonStr(frame));
-        return Result.ok(messageVo);
-    }
 
     /**
      * 标记会话为已读

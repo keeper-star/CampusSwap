@@ -50,22 +50,6 @@ public class ConversationController {
     }
 
     /**
-     * 拉取消息列表
-     */
-    @GetMapping("conversations/{conversationId}/messages")
-    public Result getMessages(@PathVariable Integer conversationId, @RequestParam Integer page, @RequestParam Integer size) {
-        return conversationService.getMessages(conversationId, page, size);
-    }
-
-    /**
-     * 发送消息
-     */
-    @PostMapping("conversations/{conversationId}/messages")
-    public Result sendMessage(@PathVariable Integer conversationId, @RequestBody SendMessageDto sendMessageDto) {
-        return conversationService.sendMessage(conversationId, sendMessageDto);
-    }
-
-    /**
      * 标记会话为已读
      */
     @PostMapping("/conversations/{conversationId}/read")

@@ -205,8 +205,40 @@
     });
   }
 
-  function requireLogin() {
-    if (CS.session.isLoggedIn()) return true;
+  /* 顶栏铃铛上的站内通知未读：与「消息」的会话未读是两套数字，互不相加 */
+  var notifUnread = 0;
+  var notifRefreshSeq = 0;
+  var notifLive = { push: null }; // 通知页注册的回调，用于把 WS 推来的新通知插到列表顶部
+
+  function setNotifUnread(n) {
+    notifUnread = Math.max(0, Number(n) || 0);
+    var el = document.getElementById('navNotifUnread');
+    if (!el) return;
+    el.textContent = notifUnread > 99 ? '99+' : String(notifUnread);
+    el.hidden = notifUnread === 0;
+    var link = el.parentNode;
+    if (link) link.setAttribute('aria-label', notifUnread ? '站内通知，' + notifUnread + ' 条未读' : '站内通知');
+    // 通知页「未读」tab 上的数量跟随更新
+    var tab = document.getElementById('notifTabUnread');
+    if (tab) tab.textContent = notifUnread ? '（' + notifUnread + '）' : '';
+  }
+
+  /* 拉未读数做校正：WS 推送只用于即时提醒，长期计数以服务端为准（见文档 9.2 备注） */
+  function refreshNotifUnread() {
+    if (!CS.session.isLoggedIn()) { setNotifUnread(0); return Promise.resolve(0); }
+    var seq = ++notifRefreshSeq;
+    return CS.api('GET', '/notifications/unread-count').then(function (res) {
+      if (seq !== notifRefreshSeq) return notifUnread;
+      setNotifUnread(res && res.unread != null ? res.unread : res);
+      return notifUnread;
+    }).catch(function (err) {
+      if (CS.handleAuthError(err)) setNotifUnread(0);
+      // 404 = 通知模块后端未上线，静默处理，不打扰用户
+      return notifUnread;
+    });
+  }
+
+  function requireLogin() {    if (CS.session.isLoggedIn()) return true;
     var back = encodeURIComponent(location.hash || '#/home');
     location.hash = '#/login?redirect=' + back;
     return false;
@@ -216,6 +248,8 @@
     $$('#nav a, #tabbar a').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === activeKey);
     });
+    var notifBtn = document.getElementById('navNotif');
+    if (notifBtn) notifBtn.classList.toggle('active', activeKey === 'notifications');
     var user = currentUser();
     var avatar = $('#navAvatar');
     var nameEl = $('#navUserName');
@@ -242,6 +276,9 @@
     { re: /^\/my-items\/?$/, view: viewMyItems, nav: 'my-items', auth: true },
     { re: /^\/orders\/?$/, view: viewOrders, nav: 'orders', auth: true },
     { re: /^\/messages(\/[^/]+)?\/?$/, view: viewMessages, nav: 'messages', auth: true },
+    { re: /^\/notifications\/?$/, view: viewNotifications, nav: 'notifications', auth: true },
+    { re: /^\/reports\/?$/, view: viewReports, nav: '', auth: true },
+    { re: /^\/user\/([^/]+)\/?$/, view: viewUser, nav: '' },
     { re: /^\/me\/?$/, view: viewMe, nav: 'me', auth: true },
     { re: /^\/favorites\/?$/, view: viewFavorites, nav: 'favorites', auth: true },
     { re: /^\/login\/?$/, view: viewLogin, nav: '' },
@@ -570,6 +607,13 @@
         };
         renderDetail(it);
       }).catch(function () {});
+      CS.api('GET', '/commodities/' + encodeURIComponent(id) + '/reviews', { query: { page: 1, size: 20 } }).then(function (pg) {
+        it.reviews = (pg && pg.records) ? pg.records : [];
+        renderDetail(it);
+      }).catch(function () {
+        it.reviews = [];
+        renderDetail(it);
+      });
     }).catch(function (err) {
       if (err && err.code === 40101) { CS.handleAuthError(err); return; }
       root.innerHTML = emptyHTML('📦', '没有找到这件闲置', err && err.code === 40401 ? '它可能已经被删除或下架了。' : errorText(err), '#/home', '回首页看看');
@@ -636,6 +680,15 @@
             '<h3 style="font-size:14px;margin-bottom:10px">商品描述</h3>' +
             '<p class="detail-desc" style="margin-top:0">' + esc(it.description) + '</p>' +
           '</div>' +
+          '<div style="margin-top:18px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px">' +
+            '<h3 style="font-size:14px;margin-bottom:10px">商品评价' +
+              (it.reviews && it.reviews.length ? '（' + it.reviews.length + '）' : '') + '</h3>' +
+            (function () {
+              if (it.reviews == null) return '<p class="small muted">评价加载中…</p>';
+              if (!it.reviews.length) return '<p class="small muted">还没有评价，交易完成后可以评价这次的体验。</p>';
+              return '<div class="review-list">' + it.reviews.map(reviewCardHTML).join('') + '</div>';
+            })() +
+          '</div>' +
         '</div>' +
 
         '<div class="detail-panel">' +
@@ -665,13 +718,16 @@
           '<div class="seller-card">' +
             (function () {
               var sp = it.sellerProfile || { nickname: it.sellerNickname, avatar: it.avatarUrl, creditScore: 100 };
+              var href = it.sellerId != null && it.sellerId !== '' ? 'href="#/user/' + esc(it.sellerId) + '"' : '';
               return avatarHTML(sp) +
-                '<div class="info"><div class="name">' + esc(sp.nickname) + (isOwner ? '<span class="badge" style="margin-left:6px">我发布的</span>' : '') + '</div>' +
+                '<a class="info" ' + href + '><div class="name">' + esc(sp.nickname) + (isOwner ? '<span class="badge" style="margin-left:6px">我发布的</span>' : '') + '</div>' +
                 '<div class="sub">信用分 ' + (sp.creditScore == null ? '—' : sp.creditScore) +
-                  ' · 在售 ' + (sp.onSaleCount == null ? '—' : sp.onSaleCount) + ' 件 · 已卖出 ' + (sp.soldCount == null ? '—' : sp.soldCount) + ' 件</div></div>' +
+                  ' · 在售 ' + (sp.onSaleCount == null ? '—' : sp.onSaleCount) + ' 件 · 已卖出 ' + (sp.soldCount == null ? '—' : sp.soldCount) + ' 件</div></a>' +
                 (isOwner ? '' : '<button class="btn btn-ghost btn-sm" data-action="consult" data-id="' + esc(itemId(it)) + '" data-peer="' + esc(it.sellerId) + '">留言咨询</button>');
             })() +
           '</div>' +
+          (isOwner ? '' : '<div class="detail-foot"><button class="link-btn danger-link" type="button" data-action="report-item" ' +
+            'data-id="' + esc(itemId(it)) + '" data-title="' + esc(it.title) + '">举报该商品</button></div>') +
         '</div>' +
       '</div>';
 
@@ -1028,6 +1084,10 @@
       }
       el.innerHTML = '<div class="list-rows">' + pg.records.map(function (o) {
         var isBuyer = o.buyerId === (currentUser() && currentUser().id);
+        var peerId = role === 'buyer' ? o.sellerId : o.buyerId;
+        var peerHtml = peerId != null && peerId !== ''
+          ? '<a href="#/user/' + esc(peerId) + '">' + esc(role === 'buyer' ? o.sellerNickname : o.buyerNickname) + '</a>'
+          : esc(role === 'buyer' ? o.sellerNickname : o.buyerNickname);
         var note = '';
         if (o.status === 'PENDING_PAYMENT') {
           var left = remainMinutes(o.expireAt);
@@ -1058,6 +1118,9 @@
             actions = '<button class="btn btn-primary btn-sm" data-action="confirm-order" data-id="' + esc(o.id) + '">确认收货</button>';
           }
         }
+        if (o.status === 'COMPLETED') {
+          actions += '<button class="btn btn-soft btn-sm" data-action="review-order" data-id="' + esc(o.id) + '">评价</button>';
+        }
         actions += '<button class="btn btn-ghost btn-sm" data-action="order-detail" data-id="' + esc(o.id) + '">订单详情</button>';
 
         return '<article class="order-card">' +
@@ -1066,7 +1129,7 @@
           '<div class="order-main">' +
             '<div class="thumb">' + (o.commodityCover ? '<img src="' + esc(o.commodityCover) + '" alt="" onerror="this.remove()">' : '') + '</div>' +
             '<div><h3><a href="#/item/' + esc(o.commodityId) + '">' + esc(o.commodityTitle) + '</a></h3>' +
-              '<div class="sub">' + (role === 'buyer' ? '卖家：' + esc(o.sellerNickname) : '买家：' + esc(o.buyerNickname)) +
+              '<div class="sub">' + (role === 'buyer' ? '卖家：' : '买家：') + peerHtml +
               ' · ' + esc(o.agreePlace || '地点待约定') + ' · 下单于 ' + dateTime(o.createdAt) + '</div></div>' +
             '<div class="amount">¥' + money(o.price) + '</div>' +
           '</div>' +
@@ -1077,6 +1140,92 @@
       if (CS.handleAuthError(err)) return;
       var el = $('#orderList');
       if (el) el.innerHTML = emptyHTML('🔌', '加载失败', errorText(err), '#/orders', '重试');
+    });
+  }
+
+  /* ---------------- 订单 / 商品评价 ---------------- */
+  var REVIEW_TAGS = ['描述相符', '物超所值', '沟通顺畅', '卖家热情', '发货迅速', '包装仔细'];
+
+  // tags 兼容数组（VO）与字符串（实体里是 Arrays.toString 存的）
+  function reviewTagsOf(tags) {
+    if (!tags) return [];
+    if (Array.isArray(tags)) return tags.filter(Boolean);
+    var s = String(tags).replace(/^\[/, '').replace(/\]$/, '');
+    return s ? s.split(',').map(function (t) { return t.trim(); }).filter(Boolean) : [];
+  }
+
+  function reviewName(r) {
+    if (r.anonymous) return '匿名用户';
+    if (r.reviewerNickname) return r.reviewerNickname;
+    return r.role === 'SELLER_TO_BUYER' ? '卖家' : '买家';
+  }
+
+  function starsHTML(rating) {
+    var s = '';
+    for (var i = 1; i <= 5; i++) s += '<span class="star' + (i <= (rating || 0) ? ' on' : '') + '">★</span>';
+    return s;
+  }
+
+  function reviewCardHTML(r) {
+    var tags = reviewTagsOf(r.tags);
+    var time = r.createdAt ? dateTime(r.createdAt) : '';
+    return '<div class="review-item">' +
+      '<div class="review-top"><span class="review-name">' + esc(reviewName(r)) + '</span>' + starsHTML(r.rating) + '</div>' +
+      (r.content ? '<p class="review-content">' + esc(r.content) + '</p>' : '') +
+      (tags.length || time
+        ? '<div class="review-meta">' +
+          tags.map(function (t) { return '<span class="tag-chip static">' + esc(t) + '</span>'; }).join('') +
+          (time ? '<span class="review-time">' + esc(time) + '</span>' : '') + '</div>'
+        : '') +
+    '</div>';
+  }
+
+  function openReviewModal(orderId) {
+    openModal('<button class="modal-close" data-action="close-modal">×</button>' +
+      '<h3>订单评价</h3><p class="sub">加载中…</p>');
+    var me = currentUser() || {};
+    CS.api('GET', '/orders/' + encodeURIComponent(orderId) + '/reviews').then(function (pg) {
+      var list = (pg && pg.records) ? pg.records : [];
+      var mine = null, theirs = [];
+      list.forEach(function (r) {
+        if (String(r.reviewerId) === String(me.id)) mine = r; else theirs.push(r);
+      });
+
+      var html = '<button class="modal-close" data-action="close-modal">×</button>' +
+        '<h3>订单评价</h3><p class="sub">交易完成后，买卖双方都可以评价对方。</p>';
+
+      if (mine) {
+        html += '<div class="review-block"><h4>我的评价</h4>' + reviewCardHTML(mine) + '</div>';
+      } else {
+        var stars = '';
+        for (var i = 1; i <= 5; i++) {
+          stars += '<button type="button" class="star-btn' + (i === 5 ? ' on' : '') +
+            '" data-action="set-rating" data-val="' + i + '">★</button>';
+        }
+        html += '<div class="review-block"><h4>评价这次交易</h4>' +
+          '<div class="field"><label>星级</label><div class="stars-row">' + stars + '</div></div>' +
+          '<div class="field"><label>评价内容（选填）</label>' +
+            '<textarea id="fReviewContent" rows="3" maxlength="200" placeholder="说说这次交易体验…"></textarea></div>' +
+          '<div class="field"><label>印象标签（选填）</label><div class="tags-row">' +
+            REVIEW_TAGS.map(function (t) {
+              return '<button type="button" class="tag-chip" data-action="toggle-tag" data-val="' + esc(t) + '">' + esc(t) + '</button>';
+            }).join('') + '</div></div>' +
+          '<label class="check-row"><input type="checkbox" id="fReviewAnon"> 匿名评价</label>' +
+          '<div class="form-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">取消</button>' +
+          '<button class="btn btn-primary" type="button" data-action="review-submit" data-id="' + esc(orderId) + '">提交评价</button></div>' +
+        '</div>';
+      }
+
+      if (theirs.length) {
+        html += '<div class="review-block"><h4>对方的评价</h4>' + theirs.map(reviewCardHTML).join('') + '</div>';
+      }
+      openModal(html);
+      var modal = document.querySelector('.modal');
+      if (modal) modal.setAttribute('data-rating', mine ? '0' : '5');
+    }).catch(function (err) {
+      if (CS.handleAuthError(err)) return;
+      openModal('<button class="modal-close" data-action="close-modal">×</button>' +
+        '<h3>订单评价</h3><p class="sub">' + esc(errorText(err)) + '</p>');
     });
   }
 
@@ -1211,13 +1360,24 @@
     }
   });
 
+  /* 站内通知推送：只加铃铛红点 + 轻提示，绝不混进聊天窗口 */
+  wsOn(function (msg) {
+    if (msg.type !== 'NOTIFICATION' || !msg.data) return;
+    var n = msg.data;
+    if (n.readFlag !== true) setNotifUnread(notifUnread + 1);
+    toast((notifMeta(n).label || '通知') + '：' + (n.title || '你有一条新通知'), 'ok');
+    if (typeof notifLive.push === 'function') notifLive.push(n);
+  });
+
   /* ---------------- 消息 ---------------- */
   function viewMessages(root, ctx) {
     var activeId = ctx.params && ctx.params[1] ? ctx.params[1].replace(/^\//, '') : '';
     liveChat.conversationId = '';
 
     root.innerHTML =
-      '<div class="page-head"><div><h1>消息</h1><p>围绕商品的买卖沟通，约好时间地点再线下交付。</p></div></div>' +
+      '<div class="page-head"><div><h1>消息</h1><p>围绕商品的买卖沟通，约好时间地点再线下交付。</p></div>' +
+        '<a class="btn btn-ghost btn-sm" href="#/notifications">站内通知' +
+          (notifUnread ? '（' + notifUnread + '）' : '') + '</a></div>' +
       '<div class="im" id="imRoot">' +
         '<div class="im-list">' +
           '<div class="skeleton" style="height:72px;margin-bottom:10px"></div>' +
@@ -1351,6 +1511,467 @@
     }
   }
 
+  /* ---------------- 站内通知 ----------------
+     契约见接口文档第九章：GET /notifications、GET /notifications/unread-count、
+     POST /notifications/{id}/read、POST /notifications/read-all、DELETE /notifications/{id}
+     后端未实现时统一按 404 降级为「暂未上线」，不影响其它页面 */
+  var NOTIF_TYPE = {
+    ORDER_PAID: { label: '订单', icon: '💰' },
+    ORDER_SHIPPED: { label: '订单', icon: '📦' },
+    ORDER_CONFIRMED: { label: '订单', icon: '✅' },
+    ORDER_CANCELLED: { label: '订单', icon: '⛔' },
+    ORDER_UPDATED: { label: '订单', icon: '🔔' },
+    ITEM_AUDITED: { label: '商品', icon: '🏷️' },
+    REPORT_RESULT: { label: '举报', icon: '🛡️' }
+  };
+  var NOTIF_FILTERS = [
+    ['', '全部类型'],
+    ['ORDER_PAID', '买家已付款'],
+    ['ORDER_SHIPPED', '卖家已发货'],
+    ['ORDER_CONFIRMED', '买家已收货'],
+    ['ORDER_CANCELLED', '订单已取消'],
+    ['ITEM_AUDITED', '商品审核'],
+    ['REPORT_RESULT', '举报结果']
+  ];
+  var NOTIF_PAGE_SIZE = 20;
+
+  function notifMeta(n) {
+    return NOTIF_TYPE[(n && n.type) || ''] || { label: '通知', icon: '🔔' };
+  }
+
+  /* 点开通知后去哪：订单类 refId 是 orderId，商品类是 itemId，举报类暂无页面 */
+  function notifTarget(n) {
+    var type = (n && n.type) || '';
+    if (type === 'ITEM_AUDITED') return n.refId ? '#/item/' + n.refId : '';
+    if (type === 'ORDER_PAID' || type === 'ORDER_CONFIRMED') return '#/orders?role=seller';
+    if (type === 'ORDER_SHIPPED') return '#/orders?role=buyer';
+    if (type.indexOf('ORDER_') === 0) return '#/orders';
+    return '';
+  }
+
+  function notifItemHTML(n) {
+    var meta = notifMeta(n);
+    var unread = !n.readFlag;
+    return '<div class="notif-item' + (unread ? ' unread' : '') + '" data-action="notif-open" ' +
+        'data-id="' + esc(n.id) + '" data-target="' + esc(notifTarget(n)) + '" data-unread="' + (unread ? '1' : '0') + '">' +
+      '<span class="notif-ico">' + meta.icon + '</span>' +
+      '<div class="notif-body">' +
+        '<div class="notif-title">' + esc(n.title || '通知') + (unread ? '<span class="notif-dot"></span>' : '') + '</div>' +
+        '<p class="notif-content">' + esc(n.content || '') + '</p>' +
+        '<div class="notif-meta"><span class="notif-type">' + esc(meta.label) + '</span>' +
+          '<span class="notif-time">' + (n.createdAt ? timeAgo(n.createdAt) : '') + '</span></div>' +
+      '</div>' +
+      '<button class="notif-del" type="button" data-action="notif-delete" data-id="' + esc(n.id) + '" ' +
+        'data-unread="' + (unread ? '1' : '0') + '" title="删除通知" aria-label="删除通知">×</button>' +
+    '</div>';
+  }
+
+  function viewNotifications(root, ctx) {
+    var onlyUnread = ctx.query.read === 'unread';
+    var type = ctx.query.type || '';
+    var page = parseInt(ctx.query.page, 10) || 1;
+    var total = 0;
+
+    function hashFor(patch) {
+      var q = Object.assign({ read: onlyUnread ? 'unread' : '', type: type, page: 1 }, patch || {});
+      var usp = new URLSearchParams();
+      if (q.read === 'unread') usp.append('read', 'unread');
+      if (q.type) usp.append('type', q.type);
+      if (Number(q.page) > 1) usp.append('page', q.page);
+      var qs = usp.toString();
+      return '#/notifications' + (qs ? '?' + qs : '');
+    }
+
+    root.innerHTML =
+      '<div class="page-head"><div><h1>站内通知</h1>' +
+        '<p>订单状态、商品审核、举报处理都汇总到这里；聊天消息请到「消息」查看。</p></div>' +
+        '<div style="display:flex;gap:8px">' +
+          '<a class="btn btn-ghost btn-sm" href="#/messages">去消息</a>' +
+          '<button class="btn btn-soft btn-sm" type="button" data-action="notif-read-all">全部已读</button>' +
+        '</div></div>' +
+      '<div class="tabs">' +
+        '<a class="tab ' + (!onlyUnread ? 'active' : '') + '" style="text-decoration:none" href="' + hashFor({ read: '' }) + '">全部</a>' +
+        '<a class="tab ' + (onlyUnread ? 'active' : '') + '" style="text-decoration:none" href="' + hashFor({ read: 'unread' }) + '">未读' +
+          '<span id="notifTabUnread">' + (notifUnread ? '（' + notifUnread + '）' : '') + '</span></a>' +
+      '</div>' +
+      '<div class="filter-bar" style="margin-bottom:16px">' +
+        '<select id="notifType" aria-label="通知类型">' + NOTIF_FILTERS.map(function (f) {
+          return '<option value="' + f[0] + '" ' + (type === f[0] ? 'selected' : '') + '>' + f[1] + '</option>';
+        }).join('') + '</select>' +
+        '<span class="spacer"></span>' +
+        '<span class="small muted" id="notifCount"></span>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-action="notif-refresh">刷新</button>' +
+      '</div>' +
+      '<div id="notifList"><div class="skeleton" style="height:96px;margin-bottom:10px"></div>' +
+        '<div class="skeleton" style="height:96px;margin-bottom:10px"></div>' +
+        '<div class="skeleton" style="height:96px"></div></div>';
+
+    $('#notifType').addEventListener('change', function (e) {
+      navigate(hashFor({ type: e.target.value }));
+    });
+
+    /* WS 推来的新通知：只在第一页、且符合当前筛选时插到顶部 */
+    notifLive.push = function (n) {
+      if (page !== 1) return;
+      if (type && n.type !== type) return;
+      if (onlyUnread && n.readFlag) return;
+      var list = $('#notifList .notif-list');
+      if (!list) { return; }
+      if (list.querySelector('[data-id="' + n.id + '"]')) return;
+      list.insertAdjacentHTML('afterbegin', notifItemHTML(n));
+      total += 1;
+      var cnt = $('#notifCount');
+      if (cnt) cnt.textContent = '共 ' + total + ' 条';
+    };
+
+    load();
+
+    function paintFallback(html) {
+      var el = $('#notifList');
+      if (el) el.innerHTML = html;
+    }
+
+    function load() {
+      var query = { page: page, size: NOTIF_PAGE_SIZE };
+      if (type) query.type = type;
+      if (onlyUnread) query.readFlag = 'false';
+      CS.api('GET', '/notifications', { query: query }).then(function (pg) {
+        var list = (pg && pg.records) ? pg.records : [];
+        total = (pg && pg.total != null) ? pg.total : list.length;
+        if (!list.length) {
+          if (page > 1) {
+            paintFallback('<p class="small muted" style="text-align:center;padding:26px">这一页没有更多通知了</p>');
+            return;
+          }
+          paintFallback(onlyUnread
+            ? emptyHTML('✅', '没有未读通知', '所有通知都看过了，去逛逛新的闲置吧。', '#/home', '去逛闲置')
+            : emptyHTML('🔔', '还没有收到通知', '订单状态变化、商品审核结果会第一时间通知你。', '#/home', '去逛闲置'));
+          return;
+        }
+        var el = $('#notifList');
+        if (el) {
+          el.innerHTML = '<div class="notif-list">' + list.map(notifItemHTML).join('') + '</div>' +
+            paginationHTML({ current: page, pages: Math.max(1, Math.ceil(total / NOTIF_PAGE_SIZE)), total: total });
+          $$('.pagination button[data-page]', el).forEach(function (b) {
+            b.addEventListener('click', function () {
+              navigate(hashFor({ page: b.getAttribute('data-page') }));
+            });
+          });
+        }
+        var cnt = $('#notifCount');
+        if (cnt) cnt.textContent = '共 ' + total + ' 条';
+      }).catch(function (err) {
+        if (CS.handleAuthError(err)) return;
+        if (err && (err.status === 404 || err.code === 404)) {
+          paintFallback(emptyHTML('🔔', '通知中心还没有上线',
+            '后端 /notifications 接口尚未实现，上线后订单、审核、举报通知会自动出现在这里。',
+            '#/me', '回个人中心'));
+          return;
+        }
+        paintFallback(emptyHTML('🔌', '通知加载失败', errorText(err), '#/notifications', '重试'));
+      });
+    }
+
+    // 进入页面就与服务端对一次未读数，避免本地计数漂移
+    refreshNotifUnread();
+  }
+
+  /* ---------------- 他人主页 ---------------- */
+  function viewUser(root, ctx) {
+    var uid = ctx.params[1];
+    var page = parseInt(ctx.query.page, 10) || 1;
+    var SIZE = 10;
+
+    root.innerHTML = '<div class="profile-grid"><div class="skeleton" style="height:380px"></div>' +
+      '<div class="skeleton" style="height:380px"></div></div>';
+
+    CS.api('GET', '/users/' + encodeURIComponent(uid)).then(function (u) {
+      paint(u || {});
+    }).catch(function (err) {
+      if (CS.handleAuthError(err)) return;
+      root.innerHTML = emptyHTML('👤', '没有找到这位同学',
+        err && err.code === 40401 ? '这个账号可能已经注销了。' : errorText(err), '#/home', '回首页');
+    });
+
+    function paint(u) {
+      var me = currentUser() || {};
+      var isMe = me.id != null && String(me.id) === String(uid);
+      root.innerHTML =
+        '<div class="page-head"><div><h1>' + esc(u.nickname || '同学') + ' 的主页</h1>' +
+          '<p>' + esc(u.campus || '未填写校区') + ' · 信用分 ' + (u.creditScore == null ? '—' : u.creditScore) + '</p></div>' +
+          '<div style="display:flex;gap:8px">' +
+            (isMe ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-action="report-user" ' +
+              'data-id="' + esc(uid) + '" data-title="' + esc(u.nickname || '') + '">举报 TA</button>') +
+            '<button class="btn btn-ghost btn-sm" type="button" data-action="go-back">返回上一页</button>' +
+          '</div></div>' +
+        '<div class="profile-grid">' +
+          '<div class="user-hero">' +
+            avatarHTML({ nickname: u.nickname, avatar: u.avatarUrl }, 'lg') +
+            '<h2>' + esc(u.nickname || '同学') + (isMe ? '<span class="badge" style="margin-left:6px">我</span>' : '') + '</h2>' +
+            '<div class="campus">' + esc(u.campus || '未填写校区') + '</div>' +
+            '<p class="user-bio">' + esc(u.bio || '这个人很懒，还没有写简介。') + '</p>' +
+            '<div class="user-stats">' +
+              '<div><strong>' + (u.onSaleCount == null ? '—' : u.onSaleCount) + '</strong><span>在售</span></div>' +
+              '<div><strong>' + (u.soldCount == null ? '—' : u.soldCount) + '</strong><span>已卖出</span></div>' +
+              '<div><strong id="userReviewTotal">—</strong><span>评价</span></div>' +
+            '</div>' +
+            '<div class="user-meta">加入于 ' + dateTime(u.createdAt) + '</div>' +
+          '</div>' +
+          '<div class="form-card">' +
+            '<div class="section-head" style="margin-bottom:14px"><h2 style="font-size:16px">TA 的评价</h2>' +
+              '<span class="small muted" id="userReviewCount"></span></div>' +
+            '<div id="userReviews"><div class="skeleton" style="height:120px"></div></div>' +
+          '</div>' +
+        '</div>';
+      loadReviews();
+    }
+
+    function loadReviews() {
+      var box = $('#userReviews');
+      if (!box) return;
+      CS.api('GET', '/users/' + encodeURIComponent(uid) + '/reviews', { query: { page: page, size: SIZE } })
+        .then(function (pg) {
+          var list = (pg && pg.records) ? pg.records : [];
+          var total = (pg && pg.total != null) ? pg.total : list.length;
+          var totalEl = $('#userReviewTotal');
+          if (totalEl) totalEl.textContent = total;
+          var cnt = $('#userReviewCount');
+          if (cnt) cnt.textContent = total ? '共 ' + total + ' 条' : '';
+          if (!list.length) {
+            box.innerHTML = '<p class="small muted">' + (page > 1 ? '这一页没有更多评价了。' : '还没有评价记录，交易完成后买卖双方可以互相评价。') + '</p>';
+            return;
+          }
+          box.innerHTML = '<div class="review-list">' + list.map(reviewCardHTML).join('') + '</div>' +
+            paginationHTML({ current: page, pages: Math.max(1, Math.ceil(total / SIZE)), total: total });
+          $$('.pagination button[data-page]', box).forEach(function (b) {
+            b.addEventListener('click', function () {
+              var p = Number(b.getAttribute('data-page')) || 1;
+              location.hash = '#/user/' + encodeURIComponent(uid) + (p > 1 ? '?page=' + p : '');
+            });
+          });
+        }).catch(function (err) {
+          if (CS.handleAuthError(err)) return;
+          // 说明：5.4 当前按 reviewer_id 过滤，返回的是该用户「发出」的评价（见接口文档附录 C O6）
+          if (err && (err.status === 404 || err.code === 404)) {
+            box.innerHTML = '<p class="small muted">评价列表接口（5.4 GET /users/{userId}/reviews）尚未实现，' +
+              '上线后这里会展示 TA 的评价。</p>';
+            return;
+          }
+          box.innerHTML = '<p class="small muted">评价加载失败：' + esc(errorText(err)) + '</p>';
+        });
+    }
+  }
+
+  /* ---------------- 举报 ----------------
+     契约见接口文档第六章：POST /reports、GET /reports
+     ReportController 目前是空类，接口 404 时前端给「暂未上线」提示，不阻塞其它功能 */
+  var REPORT_REASONS = [
+    ['PROHIBITED', '违禁物品', '管制刀具、代写论文、账号买卖'],
+    ['FAKE_DESCRIPTION', '描述不实', '成色、型号、容量与实物不符'],
+    ['PRICE_FRAUD', '价格欺诈', '虚假低价、诱导私下转账'],
+    ['ABUSIVE', '辱骂骚扰', '聊天或评价中的人身攻击'],
+    ['AD_SPAM', '广告刷屏', '与交易无关的推广、引流'],
+    ['PRIVACY', '侵犯隐私', '泄露姓名、电话、住址'],
+    ['OTHER', '其他问题', '以上都不符合时选择']
+  ];
+  var REPORT_REASON_TEXT = {};
+  REPORT_REASONS.forEach(function (r) { REPORT_REASON_TEXT[r[0]] = r[1]; });
+  var REPORT_TARGET = { ITEM: '商品', USER: '用户', MESSAGE: '消息' };
+  var REPORT_STATUS = {
+    PENDING: ['待处理', 'pill-pending'],
+    ACCEPTED: ['已受理', 'pill-done'],
+    REJECTED: ['已驳回', 'pill-cancel']
+  };
+  var REPORT_ACTION = { NONE: '无处置', WARN: '警告', TAKE_DOWN: '下架商品', MUTE: '禁言', BAN: '封禁' };
+
+  var reportDraft = { targetType: 'ITEM', targetId: '', targetTitle: '', reasonType: '', description: '', evidence: [] };
+
+  /* evidenceUrls 库中是 JSON 字符串，VO 里可能是数组，两种都兼容 */
+  function reportEvidenceOf(v) {
+    if (!v) return [];
+    if (Array.isArray(v)) return v.filter(Boolean);
+    var s = String(v).trim();
+    if (s.charAt(0) === '[') {
+      try {
+        var arr = JSON.parse(s);
+        return Array.isArray(arr) ? arr.filter(Boolean) : [];
+      } catch (e) { /* 落回单串处理 */ }
+    }
+    return s ? [s] : [];
+  }
+
+  function openReportModal(opts) {
+    reportDraft = {
+      targetType: opts.targetType || 'ITEM',
+      targetId: opts.targetId,
+      targetTitle: opts.targetTitle || '',
+      reasonType: '',
+      description: '',
+      evidence: []
+    };
+    openModal(
+      '<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button>' +
+      '<h3>举报' + (REPORT_TARGET[reportDraft.targetType] || '内容') + '</h3>' +
+      '<p class="sub">' + esc(reportDraft.targetTitle || '') + '</p>' +
+      '<div class="field"><label>举报原因<span class="req">*</span></label>' +
+        '<div class="report-reasons">' + REPORT_REASONS.map(function (r) {
+          return '<button type="button" class="reason-item" data-action="report-reason" data-value="' + r[0] + '">' +
+            '<strong>' + r[1] + '</strong><span>' + r[2] + '</span></button>';
+        }).join('') + '</div></div>' +
+      '<div class="field"><label for="reportDesc">补充说明' +
+        '<span class="char-count"><span id="reportDescCount">0</span>/200</span></label>' +
+        '<textarea class="textarea" id="reportDesc" maxlength="200" style="min-height:88px" ' +
+          'placeholder="说说具体情况，便于我们核实（选填）"></textarea></div>' +
+      '<div class="field"><label>证据图片<span class="hint">最多 3 张，单张 5MB 以内，选填</span></label>' +
+        '<div class="uploader" id="reportEvidence"></div>' +
+        '<input type="file" id="reportFile" accept="image/*" class="hidden"></div>' +
+      '<div class="modal-actions">' +
+        '<button class="btn btn-ghost" type="button" data-action="close-modal">取消</button>' +
+        '<button class="btn btn-primary" type="button" data-action="report-submit" id="reportSubmit">提交举报</button>' +
+      '</div>'
+    );
+    paintEvidence();
+
+    var ta = $('#reportDesc');
+    if (ta) ta.addEventListener('input', function () {
+      reportDraft.description = ta.value;
+      var c = $('#reportDescCount');
+      if (c) c.textContent = String(ta.value.length);
+    });
+    var fi = $('#reportFile');
+    if (fi) fi.addEventListener('change', function () {
+      var f = fi.files && fi.files[0];
+      fi.value = '';
+      if (f) uploadEvidence(f);
+    });
+  }
+
+  function paintEvidence() {
+    var box = $('#reportEvidence');
+    if (!box) return;
+    box.innerHTML = reportDraft.evidence.map(function (u, i) {
+      return '<div class="upload-tile"><img src="' + esc(u) + '" alt="">' +
+        '<button class="remove" type="button" data-action="report-remove-evidence" data-index="' + i + '" aria-label="移除">×</button></div>';
+    }).join('') + (reportDraft.evidence.length >= 3 ? '' :
+      '<button class="upload-tile add" type="button" data-action="report-pick-file"><span>＋</span>添加图片</button>');
+  }
+
+  function uploadEvidence(file) {
+    if (!/^image\//.test(file.type)) return toast('仅支持图片文件', 'err');
+    if (file.size > 5 * 1024 * 1024) return toast('单张图片不能超过 5MB', 'err');
+    if (reportDraft.evidence.length >= 3) return toast('最多 3 张证据图片', 'err');
+    var fd = new FormData();
+    fd.append('file', file);
+    var box = $('#reportEvidence');
+    if (box) box.classList.add('uploading');
+    toast('图片上传中…');
+    CS.api('POST', '/files/images', { form: fd }).then(function (res) {
+      if (res && res.url) {
+        reportDraft.evidence.push(res.url);
+        paintEvidence();
+        toast('图片已添加', 'ok');
+      }
+    }).catch(function (err) {
+      if (CS.handleAuthError(err)) return;
+      toast(errorText(err), 'err');
+    }).then(function () {
+      var b = $('#reportEvidence');
+      if (b) b.classList.remove('uploading');
+    });
+  }
+
+  function submitReport() {
+    if (!reportDraft.reasonType) return toast('请选择举报原因', 'err');
+    var btn = $('#reportSubmit');
+    if (btn) btn.disabled = true;
+    CS.api('POST', '/reports', {
+      body: {
+        targetType: reportDraft.targetType,
+        targetId: reportDraft.targetId,
+        reasonType: reportDraft.reasonType,
+        description: reportDraft.description || '',
+        evidenceUrls: reportDraft.evidence
+      }
+    }).then(function () {
+      closeModal();
+      toast('举报已提交，我们会尽快核实', 'ok');
+    }).catch(function (err) {
+      if (btn) btn.disabled = false;
+      if (CS.handleAuthError(err)) return;
+      if (err && (err.status === 404 || err.code === 404)) {
+        toast('举报接口尚未上线，请联系管理员处理', 'err');
+        return;
+      }
+      toast(errorText(err), 'err');
+    });
+  }
+
+  function reportCardHTML(r) {
+    var st = REPORT_STATUS[r.status] || [r.status || '待处理', 'pill-cancel'];
+    var evidence = reportEvidenceOf(r.evidenceUrls);
+    return '<article class="report-card">' +
+      '<div class="report-head">' +
+        '<span class="pill ' + st[1] + '">' + st[0] + '</span>' +
+        '<span class="report-reason">' + esc(REPORT_REASON_TEXT[r.reasonType] || r.reasonType || '其他问题') + '</span>' +
+        '<span class="small muted">' + esc(REPORT_TARGET[r.targetType] || '内容') + ' · ' + dateTime(r.createdAt) + '</span>' +
+      '</div>' +
+      '<h3>' + esc(r.targetTitle || ('#' + r.targetId)) + '</h3>' +
+      (r.description ? '<p class="report-desc">' + esc(r.description) + '</p>' : '') +
+      (evidence.length
+        ? '<div class="report-evidence">' + evidence.map(function (u) {
+            return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt=""></a>';
+          }).join('') + '</div>'
+        : '') +
+      (r.handleAction || r.handleNote
+        ? '<div class="report-result">处理结果：' + esc(REPORT_ACTION[r.handleAction] || r.handleAction || '已处理') +
+            (r.handleNote ? ' · ' + esc(r.handleNote) : '') +
+            (r.handledAt ? '（' + dateTime(r.handledAt) + '）' : '') + '</div>'
+        : '<div class="report-result pending">等待管理员处理</div>') +
+    '</article>';
+  }
+
+  function viewReports(root, ctx) {
+    var page = parseInt(ctx.query.page, 10) || 1;
+    var SIZE = 10;
+    root.innerHTML =
+      '<div class="page-head"><div><h1>我的举报</h1>' +
+        '<p>在这里跟进你提交的举报；处理结果同时会推送一条站内通知。</p></div>' +
+        '<a class="btn btn-ghost" href="#/home">继续逛逛</a></div>' +
+      '<div id="reportList"><div class="skeleton" style="height:104px;margin-bottom:10px"></div>' +
+        '<div class="skeleton" style="height:104px;margin-bottom:10px"></div>' +
+        '<div class="skeleton" style="height:104px"></div></div>';
+
+    CS.api('GET', '/reports', { query: { page: page, size: SIZE } }).then(function (pg) {
+      var el = $('#reportList');
+      if (!el) return;
+      var list = (pg && pg.records) ? pg.records : [];
+      var total = (pg && pg.total != null) ? pg.total : list.length;
+      if (!list.length) {
+        el.innerHTML = emptyHTML('🛡️', '还没有提交过举报',
+          '遇到违禁物品、虚假描述或骚扰，可以在商品详情页和用户主页发起举报。', '#/home', '去逛逛');
+        return;
+      }
+      el.innerHTML = '<div class="list-rows">' + list.map(reportCardHTML).join('') + '</div>' +
+        paginationHTML({ current: page, pages: Math.max(1, Math.ceil(total / SIZE)), total: total });
+      $$('.pagination button[data-page]', el).forEach(function (b) {
+        b.addEventListener('click', function () {
+          var p = Number(b.getAttribute('data-page')) || 1;
+          location.hash = '#/reports' + (p > 1 ? '?page=' + p : '');
+        });
+      });
+    }).catch(function (err) {
+      if (CS.handleAuthError(err)) return;
+      var el = $('#reportList');
+      if (!el) return;
+      if (err && (err.status === 404 || err.code === 404)) {
+        el.innerHTML = emptyHTML('🛡️', '举报功能还没有上线',
+          '后端 ReportController 尚未实现，接口上线后这里会显示你提交过的举报记录。', '#/me', '回个人中心');
+        return;
+      }
+      el.innerHTML = emptyHTML('🔌', '加载失败', errorText(err), '#/reports', '重试');
+    });
+  }
+
   /* ---------------- 个人中心 ---------------- */
   function viewMe(root) {
     var cached = currentUser();
@@ -1390,6 +2011,8 @@
               '<a class="profile-link" href="#/orders">我的交易<span class="arrow">›</span></a>' +
               '<a class="profile-link" href="#/favorites">我的收藏<span class="arrow">›</span></a>' +
               '<a class="profile-link" href="#/messages">消息<span class="arrow">›</span></a>' +
+              '<a class="profile-link" href="#/notifications">站内通知<span class="arrow">›</span></a>' +
+              '<a class="profile-link" href="#/reports">我的举报<span class="arrow">›</span></a>' +
               '<a class="profile-link" href="#/admin">管理后台（P1）<span class="arrow">›</span></a>' +
             '</div>' +
           '</div>' +
@@ -1573,6 +2196,7 @@
             CS.session.set(auth);
             wsConnect();
             refreshUnreadCount();
+            refreshNotifUnread();
             toast('欢迎回来，' + auth.user.nickname, 'ok');
             location.hash = redirect;
             if (location.hash === redirect) render();
@@ -1613,6 +2237,7 @@
             CS.session.set(auth);
             wsConnect();
             refreshUnreadCount();
+            refreshNotifUnread();
             toast('注册成功，欢迎加入', 'ok');
             location.hash = redirect;
             if (location.hash === redirect) render();
@@ -1628,8 +2253,13 @@
 
   /* ---------------- 管理后台占位 ---------------- */
   function viewAdmin(root) {
-    var db = window.CampusMock.db();
-    var pending = db.commodities.filter(function (c) { return c.status === 'ON_SALE'; }).slice(0, 4);
+    // mock 已移除，这里用静态示例数据撑住样式；接口补齐后替换为 /admin 请求
+    var pending = [
+      { title: 'iPad 第 9 代 64G WiFi 深空灰', categoryId: '数码电子', price: 2199, sellerId: 'u_1002' },
+      { title: '斯伯丁篮球 7 号 室内外通用', categoryId: '运动户外', price: 88, sellerId: 'u_1017' },
+      { title: '考研数学全套真题（2020-2025）', categoryId: '图书教材', price: 45, sellerId: 'u_1043' },
+      { title: '宿舍小冰箱 45L 静音款', categoryId: '宿舍家居', price: 260, sellerId: 'u_1055' }
+    ];
     var reports = [
       { id: 'r1', type: '商品', target: '「代写课程论文」', reason: '违禁内容', time: '2 小时前' },
       { id: 'r2', type: '用户', target: '匿名用户 u_1099', reason: '辱骂骚扰', time: '5 小时前' },
@@ -1662,8 +2292,8 @@
       '<div class="form-card" style="margin-top:20px">' +
         '<h3 style="font-size:15px;margin-bottom:8px">接口缺口说明</h3>' +
         '<p class="small muted" style="line-height:1.9">' +
-          'Apifox 现有契约共 24 个操作，覆盖认证、用户、分类、商品、收藏、订单、文件上传，' +
-          '尚未包含：会话/消息、评价、举报、管理员审核与封禁。前端已按 P1 预留入口，待接口补齐后接入即可。</p>' +
+          '当前契约共 50 个接口，已实现 26 个。本页对应的举报（第六节）、管理员审核与封禁尚未实现；' +
+          '站内通知（第九节）前端已就绪，后端接口补齐后自动生效。</p>' +
       '</div>';
   }
 
@@ -1847,11 +2477,62 @@
       });
     },
 
+    'review-order': function (el) {
+      if (!requireLogin()) return;
+      openReviewModal(el.getAttribute('data-id'));
+    },
+
+    'set-rating': function (el) {
+      var modal = document.querySelector('.modal');
+      if (!modal) return;
+      var val = Number(el.getAttribute('data-val')) || 5;
+      modal.setAttribute('data-rating', String(val));
+      modal.querySelectorAll('.star-btn').forEach(function (b) {
+        b.classList.toggle('on', Number(b.getAttribute('data-val')) <= val);
+      });
+    },
+
+    'toggle-tag': function (el) {
+      el.classList.toggle('on');
+    },
+
+    'review-submit': function (el) {
+      var id = el.getAttribute('data-id');
+      var modal = document.querySelector('.modal');
+      if (!modal) return;
+      var rating = Number(modal.getAttribute('data-rating')) || 5;
+      var contentEl = modal.querySelector('#fReviewContent');
+      var content = contentEl ? String(contentEl.value || '').trim() : '';
+      var tags = [];
+      modal.querySelectorAll('.tags-row .tag-chip.on').forEach(function (b) {
+        tags.push(b.getAttribute('data-val'));
+      });
+      var anonEl = modal.querySelector('#fReviewAnon');
+      var anonymous = !!(anonEl && anonEl.checked);
+      el.disabled = true;
+      CS.api('POST', '/orders/' + encodeURIComponent(id) + '/reviews', {
+        body: { rating: rating, content: content, tags: tags, anonymous: anonymous }
+      }).then(function () {
+        closeModal();
+        toast('评价已提交，感谢反馈', 'ok');
+        render();
+      }).catch(function (err) {
+        el.disabled = false;
+        if (CS.handleAuthError(err)) return;
+        toast(errorText(err), 'err');
+      });
+    },
+
     'order-detail': function (el) {
       var id = el.getAttribute('data-id');
       openModal('<button class="modal-close" data-action="close-modal">×</button><h3>订单详情</h3><p class="sub">加载中…</p>');
       CS.api('GET', '/orders/' + encodeURIComponent(id)).then(function (o) {
+        CS.api('GET', '/orders/' + encodeURIComponent(id) + '/reviews').catch(function () { return null; }).then(function (pg) {
         var c = o.commodity || {};
+        var rv = (pg && pg.records) ? pg.records : [];
+        var reviewHtml = rv.length
+          ? '<div class="review-block"><h4>交易评价</h4>' + rv.map(reviewCardHTML).join('') + '</div>'
+          : '';
         openModal(
           '<button class="modal-close" data-action="close-modal">×</button>' +
           '<h3>订单详情</h3><p class="sub">' + esc(o.orderNo) + ' · ' + dateTime(o.createdAt) + ' 下单</p>' +
@@ -1869,8 +2550,10 @@
             '<div class="spec"><dt>卖家</dt><dd>' + esc(o.sellerNickname) + '</dd></div>' +
             '<div class="spec" style="grid-column:1/-1"><dt>留言</dt><dd>' + esc(o.remark || '无') + '</dd></div>' +
           '</dl>' +
+          reviewHtml +
           '<div class="form-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">关闭</button></div>'
         );
+        });
       }).catch(function (err) {
         toast(errorText(err), 'err');
         closeModal();
@@ -1904,12 +2587,106 @@
     'logout': function () {
       wsStop();
       setNavUnread(0);
+      setNotifUnread(0);
+      notifLive.push = null;
       CS.api('POST', '/auth/logout').catch(function () {}).then(function () {
         CS.session.clear();
         toast('已退出登录');
         navigate('#/home');
       });
     },
+
+    'notif-open': function (el) {
+      var id = el.getAttribute('data-id');
+      var target = el.getAttribute('data-target') || '';
+      var wasUnread = el.getAttribute('data-unread') === '1';
+      if (wasUnread) {
+        // 乐观更新：先把本地的红点消掉，接口失败也不阻塞跳转
+        el.classList.remove('unread');
+        el.setAttribute('data-unread', '0');
+        var dot = el.querySelector('.notif-dot');
+        if (dot) dot.remove();
+        setNotifUnread(notifUnread - 1);
+        CS.api('POST', '/notifications/' + encodeURIComponent(id) + '/read').catch(function () {});
+      }
+      if (target) location.hash = target;
+    },
+
+    'notif-read-all': function (el) {
+      if (el.disabled) return;
+      el.disabled = true;
+      CS.api('POST', '/notifications/read-all').then(function (res) {
+        var n = (res && res.updated != null) ? res.updated : notifUnread;
+        setNotifUnread(0);
+        toast(n > 0 ? '已把 ' + n + ' 条通知标记为已读' : '没有未读通知', 'ok');
+        render();
+      }).catch(function (err) {
+        el.disabled = false;
+        if (CS.handleAuthError(err)) return;
+        toast(err && (err.status === 404 || err.code === 404) ? '通知服务暂未上线' : errorText(err), 'err');
+      });
+    },
+
+    'notif-delete': function (el) {
+      var id = el.getAttribute('data-id');
+      var item = el.closest ? el.closest('.notif-item') : null;
+      CS.api('DELETE', '/notifications/' + encodeURIComponent(id)).then(function () {
+        if (el.getAttribute('data-unread') === '1') setNotifUnread(notifUnread - 1);
+        if (item) item.remove();
+        toast('已删除该通知', 'ok');
+      }).catch(function (err) {
+        if (CS.handleAuthError(err)) return;
+        toast(err && (err.status === 404 || err.code === 404) ? '通知服务暂未上线' : errorText(err), 'err');
+      });
+    },
+
+    'notif-refresh': function () {
+      render();
+      refreshNotifUnread();
+    },
+
+    'go-back': function () {
+      if (window.history.length > 1) window.history.back();
+      else navigate('#/home');
+    },
+
+    'report-item': function (el) {
+      var id = el.getAttribute('data-id');
+      if (!CS.session.isLoggedIn()) {
+        location.hash = '#/login?redirect=' + encodeURIComponent('#/item/' + id);
+        return;
+      }
+      openReportModal({ targetType: 'ITEM', targetId: id, targetTitle: el.getAttribute('data-title') || '' });
+    },
+
+    'report-user': function (el) {
+      var id = el.getAttribute('data-id');
+      if (!CS.session.isLoggedIn()) {
+        location.hash = '#/login?redirect=' + encodeURIComponent('#/user/' + id);
+        return;
+      }
+      openReportModal({ targetType: 'USER', targetId: id, targetTitle: el.getAttribute('data-title') || '' });
+    },
+
+    'report-reason': function (el) {
+      reportDraft.reasonType = el.getAttribute('data-value');
+      $$('.reason-item').forEach(function (b) {
+        b.classList.toggle('on', b === el);
+      });
+    },
+
+    'report-pick-file': function () {
+      var fi = $('#reportFile');
+      if (fi) fi.click();
+    },
+
+    'report-remove-evidence': function (el) {
+      var i = Number(el.getAttribute('data-index'));
+      if (!isNaN(i)) reportDraft.evidence.splice(i, 1);
+      paintEvidence();
+    },
+
+    'report-submit': function () { submitReport(); },
 
     'close-modal': function () { closeModal(); }
   };
@@ -1948,6 +2725,7 @@
     if (CS.session.isLoggedIn()) {
       wsConnect();
       refreshUnreadCount();
+      refreshNotifUnread();
     }
     var p = parseHash();
     var needLogin = ROUTES.some(function (r) { return p.path.match(r.re) && r.auth; });

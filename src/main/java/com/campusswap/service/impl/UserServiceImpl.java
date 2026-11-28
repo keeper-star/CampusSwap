@@ -25,6 +25,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+
 import static com.campusswap.Utils.RedisConstants.*;
 import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
 import static java.util.concurrent.TimeUnit.MINUTES;
@@ -135,6 +137,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         User user = this.getById(userId);
         if (user != null) {
             evictUserCache(user);
+            user.setLastLoginAt(LocalDateTime.now());
+            this.updateById(user);
         } else {
             stringRedisTemplate.delete(USER_KEY + userId);
         }

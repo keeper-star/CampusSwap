@@ -1,7 +1,9 @@
 package com.campusswap.VO;
 
+import com.campusswap.Utils.BaseContext;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
@@ -26,4 +28,8 @@ public class UserLoginVO {
     private Integer creditScore;
 
     private LocalDateTime createdAt;
+
+    private BigDecimal ratingAvg;
+
+    private Integer ratingCount;
 }

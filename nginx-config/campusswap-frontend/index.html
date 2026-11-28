@@ -6,7 +6,7 @@
   <title>CampusSwap · 校园闲置交易</title>
   <meta name="description" content="CampusSwap 校园二手交易平台：单校实名、线下交付、让闲置继续流动。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231f6f5c'/%3E%3Ctext x='32' y='42' font-size='30' font-family='Arial' font-weight='bold' fill='%23fff' text-anchor='middle'%3ECS%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="assets/css/app.css?v=20261127a" />
+  <link rel="stylesheet" href="assets/css/app.css?v=20261128c" />
 </head>
 <body>
   <header class="topbar" id="topbar">
@@ -28,6 +28,13 @@
       </nav>
 
       <div class="topbar-actions">
+        <a class="notif-btn" href="#/notifications" id="navNotif" title="站内通知" aria-label="站内通知">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" />
+            <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+          </svg>
+          <span class="nav-unread" id="navNotifUnread" hidden></span>
+        </a>
         <a class="btn btn-primary btn-sm" href="#/publish" id="navPublish">发布闲置</a>
         <a class="user-chip" href="#/me" id="navUser" title="个人中心">
           <span class="avatar avatar-sm" id="navAvatar">游</span>
@@ -65,6 +72,6 @@
     };
   </script>
   <script src="assets/js/api.js?v=20261123b"></script>
-  <script src="assets/js/app.js?v=20261127c"></script>
+  <script src="assets/js/app.js?v=20261128c"></script>
 </body>
 </html>

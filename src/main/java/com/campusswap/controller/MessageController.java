@@ -1,9 +1,11 @@
 package com.campusswap.controller;
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-
-import org.springframework.web.bind.annotation.RestController;
+import com.campusswap.DTO.SendMessageDto;
+import com.campusswap.Utils.Result;
+import com.campusswap.service.IMessageService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * <p>
@@ -14,7 +16,24 @@ import org.springframework.web.bind.annotation.RestController;
  * @since 2026-11-11
  */
 @RestController
-@RequestMapping("/message")
 public class MessageController {
+
+    @Autowired
+    private IMessageService messageService;
+    /**
+     * 发送消息
+     */
+    @PostMapping("conversations/{conversationId}/messages")
+    public Result sendMessage(@PathVariable Integer conversationId, @RequestBody SendMessageDto sendMessageDto) {
+        return messageService.sendMessage(conversationId, sendMessageDto);
+    }
+
+    /**
+     * 拉取消息列表
+     */
+    @GetMapping("conversations/{conversationId}/messages")
+    public Result getMessages(@PathVariable Integer conversationId, @RequestParam Integer page, @RequestParam Integer size) {
+        return messageService.getMessages(conversationId, page, size);
+    }
 
 }

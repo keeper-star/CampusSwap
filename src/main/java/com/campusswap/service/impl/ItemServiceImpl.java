@@ -254,11 +254,12 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         item.setTradeMode(itemPublishDto.getTradeMode());
         item.setLocation(itemPublishDto.getLocation());
         item.setCoverUrl(coverUrl);
+        // 先审后发：发布后进入待审核状态，审核通过（8.2）才置 ON_SALE 上架
+        item.setStatus("PENDING_REVIEW");
         this.save(item);
         afterCommit(() -> {
-            // 写入商品缓存
-            stringRedisTemplate.opsForValue().set(COMMODITY_KEY + item.getId(), JSONUtil.toJsonStr(item), COMMODITY_TIME, TimeUnit.MINUTES);
-            // 删除用户商品缓存
+            // 先审后发：商品仍为待审核状态，不写入商品缓存（审核通过后由 auditItem 写入）
+            // 仅清理"我的商品"缓存，让卖家自己的列表立即刷新出"待审核"状态
             HashSet<String> myCommodityKeys = new HashSet<>();
             stringRedisTemplate.scan(ScanOptions.scanOptions()
                     .match(MY_COMMODITY_KEY + userId + ":*")
