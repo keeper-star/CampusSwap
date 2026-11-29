@@ -11,8 +11,10 @@ import com.campusswap.utils.TransactionAfterCommitUtil;
 import com.campusswap.vo.AdminReportVo;
 import com.campusswap.vo.AdminUserVo;
 import com.campusswap.vo.PendingItemVo;
+import com.campusswap.vo.NotificationVo;
 import com.campusswap.vo.ReportVo;
 import com.campusswap.entity.Item;
+import com.campusswap.entity.Notification;
 import com.campusswap.entity.Report;
 import com.campusswap.entity.User;
 import com.campusswap.mapper.ItemMapper;
@@ -20,9 +22,12 @@ import com.campusswap.mapper.ReportMapper;
 import com.campusswap.mapper.UserMapper;
 import com.campusswap.service.IAdminLogService;
 import com.campusswap.service.IAdminService;
+import com.campusswap.service.INotificationService;
+import com.campusswap.websocket.ChatSocketHandler;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.ScanOptions;
@@ -32,8 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static com.campusswap.utils.RedisConstants.COMMODITY_KEY;
@@ -46,6 +53,7 @@ import static com.campusswap.utils.TransactionAfterCommitUtil.afterCommit;
  * 管理模块 服务实现类
  * </p>
  */
+@Slf4j
 @Service
 public class AdminServiceImpl implements IAdminService {
 
@@ -63,6 +71,12 @@ public class AdminServiceImpl implements IAdminService {
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
+
+    @Autowired
+    private INotificationService notificationService;
+
+    @Autowired
+    private ChatSocketHandler chatSocketHandler;
 
     /**
      * 校验当前登录用户是否为管理员
@@ -151,6 +165,8 @@ public class AdminServiceImpl implements IAdminService {
         itemMapper.updateById(item);
 
         Long sellerId = item.getSellerId();
+        String itemTitle = item.getTitle() == null ? "商品" : item.getTitle();
+        String rejectReason = item.getRejectReason();
         afterCommit(() -> {
             if ("APPROVE".equals(action)) {
                 // 审核通过上架：写入商品缓存，让详情接口可立即命中
@@ -169,6 +185,14 @@ public class AdminServiceImpl implements IAdminService {
                 if (!myCommodityKeys.isEmpty()) {
                     stringRedisTemplate.delete(myCommodityKeys);
                 }
+                // 审核结果通知：事务提交后落库并定向推送给卖家
+                boolean approved = "APPROVE".equals(action);
+                notifyUser(sellerId, "ITEM_AUDITED",
+                        approved ? "商品审核通过" : "商品审核未通过",
+                        approved
+                                ? "你发布的「" + itemTitle + "」已通过审核并上架。"
+                                : "你发布的「" + itemTitle + "」未通过审核，原因：" + rejectReason,
+                        id);
             }
         });
 
@@ -276,6 +300,16 @@ public class AdminServiceImpl implements IAdminService {
         report.setHandledAt(LocalDateTime.now());
         reportMapper.updateById(report);
         adminLogService.record("HANDLE_REPORT", "REPORT", id, status + (handleAction == null ? "" : ":" + handleAction));
+
+        // 举报处理结果通知举报人：事务提交后落库并定向推送
+        Long reporterId = report.getReporterId();
+        if (reporterId != null) {
+            String resultText = "ACCEPTED".equals(status) ? "已受理" : "已驳回";
+            String note = dto.getHandleNote();
+            String content = "你提交的举报（编号 " + id + "）处理结果：" + resultText
+                    + (note == null || note.trim().isEmpty() ? "。" : "，" + note);
+            afterCommit(() -> notifyUser(reporterId, "REPORT_RESULT", "举报处理结果", content, id));
+        }
         return Result.ok();
     }
 
@@ -362,5 +396,36 @@ public class AdminServiceImpl implements IAdminService {
         userMapper.updateById(target);
         adminLogService.record("UNBAN_USER", "USER", id, dto.getReason());
         return Result.ok();
+    }
+
+    /**
+     * 站内通知落库 + 定向 WebSocket 推送（在事务提交后调用）。
+     * 通知失败只记日志，不影响审核 / 举报处理的主流程。
+     */
+    private void notifyUser(Long userId, String type, String title, String content, Long refId) {
+        if (userId == null) {
+            return;
+        }
+        try {
+            Notification notification = new Notification();
+            notification.setUserId(userId);
+            notification.setType(type);
+            notification.setTitle(title);
+            notification.setContent(content);
+            notification.setReadFlag(false);
+            notification.setRefId(refId);
+            notification.setCreatedAt(LocalDateTime.now());
+            notification.setUpdatedAt(LocalDateTime.now());
+            notificationService.save(notification);
+
+            NotificationVo vo = new NotificationVo();
+            BeanUtils.copyProperties(notification, vo);
+            Map<String, Object> frame = new HashMap<>();
+            frame.put("type", "NOTIFICATION");
+            frame.put("data", vo);
+            chatSocketHandler.sendToUser(userId, JSONUtil.toJsonStr(frame));
+        } catch (Exception e) {
+            log.warn("站内通知写入或推送失败, userId={}, type={}, refId={}", userId, type, refId, e);
+        }
     }
 }

@@ -23,6 +23,13 @@ import java.time.LocalDateTime;
 public class AdminLogServiceImpl extends ServiceImpl<AdminLogMapper, AdminLog> implements IAdminLogService {
 
 
+    /**
+     * 记录管理操作日志
+     * @param action 动作，如 AUDIT_ITEM/BAN_USER/HANDLE_REPORT
+     * @param targetType 目标类型：ITEM/USER/MESSAGE/REPORT/CATEGORY
+     * @param targetId 目标 ID
+     * @param detail 操作详情快照
+     */
     @Override
     public void record(String action, String targetType, Long targetId, String detail) {
         AdminLog log = new AdminLog();

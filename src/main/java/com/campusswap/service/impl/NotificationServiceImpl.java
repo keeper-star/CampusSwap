@@ -13,6 +13,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 
@@ -75,8 +76,11 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
         Long count = this.lambdaQuery()
                 .eq(Notification::getUserId, userId)
                 .eq(Notification::getReadFlag, false)
+                .eq(Notification::getDeleted, false)
                 .count();
-        return Result.ok(count);
+        HashMap<String, Object> map = new HashMap<>();
+        map.put("unread", count);
+        return Result.ok(map);
     }
 
     /**
@@ -119,14 +123,16 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
         Long count = this.lambdaQuery().eq(Notification::getUserId, userId)
                 .eq(Notification::getReadFlag, false)
                 .count();
-        if(count==0){
-            return Result.ok();
+        if (count > 0) {
+            this.lambdaUpdate()
+                    .eq(Notification::getUserId, userId)
+                    .eq(Notification::getReadFlag, false)
+                    .update(new Notification().setReadFlag(true).setUpdatedAt(LocalDateTime.now()));
         }
-        this.lambdaUpdate()
-                .eq(Notification::getUserId, userId)
-                .eq(Notification::getReadFlag, false)
-                .update(new Notification().setReadFlag(true).setUpdatedAt(LocalDateTime.now()));
-        return Result.ok(count);
+        // 9.4 契约：data 为 {"updated": n}，0 表示本来就没有未读
+        HashMap<String, Object> map = new HashMap<>();
+        map.put("updated", count);
+        return Result.ok(map);
     }
 
     /**

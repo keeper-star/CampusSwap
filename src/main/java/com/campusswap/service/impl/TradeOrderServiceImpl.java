@@ -531,7 +531,7 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         Map<String, Object> map = new HashMap<>();
         map.put("type","NOTIFICATION");
         map.put("data",notificationVo);
-        chatSocketHandler.sendToUser(tradeOrder.getBuyerId(), JSONUtil.toJsonStr(map));
+        chatSocketHandler.sendToUser(userId, JSONUtil.toJsonStr(map));
     }
 
 

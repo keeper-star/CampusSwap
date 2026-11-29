@@ -233,7 +233,7 @@
       return notifUnread;
     }).catch(function (err) {
       if (CS.handleAuthError(err)) setNotifUnread(0);
-      // 404 = 通知模块后端未上线，静默处理，不打扰用户
+      // 接口异常时保留本地计数，静默处理不打扰用户（未读数会在进入页面时重新校正）
       return notifUnread;
     });
   }
@@ -1233,7 +1233,8 @@
      约定：ws(s)://<host>/ws?token=<登录 token>
      服务端推送：{"type":"NEW_MESSAGE","data":{消息对象，字段同 4.4}}
      心跳：客户端每 30s 发送 {"type":"PING"}，服务端可回 {"type":"PONG"} 或忽略
-     后端未实现时连接失败会静默退避重连，不影响页面其它功能 */
+     服务端另会推送 {"type":"NOTIFICATION","data":{单条通知，字段同 9.1}}（见接口文档 9.6）
+     连接失败时静默退避重连，不影响页面其它功能 */
   var WS_PATH = '/ws';
   var wsState = { sock: null, timer: null, retry: 0, ping: null, listeners: [] };
   var liveChat = { conversationId: '' };
@@ -1514,11 +1515,13 @@
   /* ---------------- 站内通知 ----------------
      契约见接口文档第九章：GET /notifications、GET /notifications/unread-count、
      POST /notifications/{id}/read、POST /notifications/read-all、DELETE /notifications/{id}
-     后端未实现时统一按 404 降级为「暂未上线」，不影响其它页面 */
+     五个接口均已实现；WebSocket 另推 NOTIFICATION 实时帧（9.6）
+     请求失败统一显示加载失败提示，不影响其它页面 */
   var NOTIF_TYPE = {
     ORDER_PAID: { label: '订单', icon: '💰' },
     ORDER_SHIPPED: { label: '订单', icon: '📦' },
     ORDER_CONFIRMED: { label: '订单', icon: '✅' },
+    ORDER_COMPLETED: { label: '订单', icon: '🎉' },
     ORDER_CANCELLED: { label: '订单', icon: '⛔' },
     ORDER_UPDATED: { label: '订单', icon: '🔔' },
     ITEM_AUDITED: { label: '商品', icon: '🏷️' },
@@ -1529,7 +1532,9 @@
     ['ORDER_PAID', '买家已付款'],
     ['ORDER_SHIPPED', '卖家已发货'],
     ['ORDER_CONFIRMED', '买家已收货'],
+    ['ORDER_COMPLETED', '订单已完成'],
     ['ORDER_CANCELLED', '订单已取消'],
+    ['ORDER_UPDATED', '订单状态更新'],
     ['ITEM_AUDITED', '商品审核'],
     ['REPORT_RESULT', '举报结果']
   ];
@@ -1539,10 +1544,11 @@
     return NOTIF_TYPE[(n && n.type) || ''] || { label: '通知', icon: '🔔' };
   }
 
-  /* 点开通知后去哪：订单类 refId 是 orderId，商品类是 itemId，举报类暂无页面 */
+  /* 点开通知后去哪：订单类 refId 是 orderId，商品类是 itemId，举报类是 reportId */
   function notifTarget(n) {
     var type = (n && n.type) || '';
     if (type === 'ITEM_AUDITED') return n.refId ? '#/item/' + n.refId : '';
+    if (type === 'REPORT_RESULT') return '#/reports';
     if (type === 'ORDER_PAID' || type === 'ORDER_CONFIRMED') return '#/orders?role=seller';
     if (type === 'ORDER_SHIPPED') return '#/orders?role=buyer';
     if (type.indexOf('ORDER_') === 0) return '#/orders';
@@ -1663,9 +1669,9 @@
       }).catch(function (err) {
         if (CS.handleAuthError(err)) return;
         if (err && (err.status === 404 || err.code === 404)) {
-          paintFallback(emptyHTML('🔔', '通知中心还没有上线',
-            '后端 /notifications 接口尚未实现，上线后订单、审核、举报通知会自动出现在这里。',
-            '#/me', '回个人中心'));
+          paintFallback(emptyHTML('🔌', '通知服务暂不可用',
+            '无法读取通知列表，请检查后端服务地址或稍后重试。',
+            '#/notifications', '重试'));
           return;
         }
         paintFallback(emptyHTML('🔌', '通知加载失败', errorText(err), '#/notifications', '重试'));
@@ -1753,8 +1759,7 @@
           if (CS.handleAuthError(err)) return;
           // 说明：5.4 当前按 reviewer_id 过滤，返回的是该用户「发出」的评价（见接口文档附录 C O6）
           if (err && (err.status === 404 || err.code === 404)) {
-            box.innerHTML = '<p class="small muted">评价列表接口（5.4 GET /users/{userId}/reviews）尚未实现，' +
-              '上线后这里会展示 TA 的评价。</p>';
+            box.innerHTML = '<p class="small muted">评价列表服务暂不可用（5.4 GET /users/{userId}/reviews），请稍后重试。</p>';
             return;
           }
           box.innerHTML = '<p class="small muted">评价加载失败：' + esc(errorText(err)) + '</p>';
@@ -1763,8 +1768,8 @@
   }
 
   /* ---------------- 举报 ----------------
-     契约见接口文档第六章：POST /reports、GET /reports
-     ReportController 目前是空类，接口 404 时前端给「暂未上线」提示，不阻塞其它功能 */
+     契约见接口文档第七章：POST /reports、GET /reports（ReportController 已实现 2 个接口）
+     请求失败时给出错误提示，不阻塞其它功能 */
   var REPORT_REASONS = [
     ['PROHIBITED', '违禁物品', '管制刀具、代写论文、账号买卖'],
     ['FAKE_DESCRIPTION', '描述不实', '成色、型号、容量与实物不符'],
@@ -1899,7 +1904,7 @@
       if (btn) btn.disabled = false;
       if (CS.handleAuthError(err)) return;
       if (err && (err.status === 404 || err.code === 404)) {
-        toast('举报接口尚未上线，请联系管理员处理', 'err');
+        toast('举报服务暂不可用，请稍后重试', 'err');
         return;
       }
       toast(errorText(err), 'err');
@@ -1964,8 +1969,8 @@
       var el = $('#reportList');
       if (!el) return;
       if (err && (err.status === 404 || err.code === 404)) {
-        el.innerHTML = emptyHTML('🛡️', '举报功能还没有上线',
-          '后端 ReportController 尚未实现，接口上线后这里会显示你提交过的举报记录。', '#/me', '回个人中心');
+        el.innerHTML = emptyHTML('🛡️', '举报记录暂不可用',
+          '无法加载举报记录，请检查后端服务或稍后重试。', '#/reports', '重试');
         return;
       }
       el.innerHTML = emptyHTML('🔌', '加载失败', errorText(err), '#/reports', '重试');
@@ -2253,7 +2258,7 @@
 
   /* ---------------- 管理后台占位 ---------------- */
   function viewAdmin(root) {
-    // mock 已移除，这里用静态示例数据撑住样式；接口补齐后替换为 /admin 请求
+    // 静态示例数据撑住样式；/admin 系列接口已实现，本页尚未接入真实请求
     var pending = [
       { title: 'iPad 第 9 代 64G WiFi 深空灰', categoryId: '数码电子', price: 2199, sellerId: 'u_1002' },
       { title: '斯伯丁篮球 7 号 室内外通用', categoryId: '运动户外', price: 88, sellerId: 'u_1017' },
@@ -2267,33 +2272,33 @@
     ];
 
     root.innerHTML =
-      '<div class="page-head"><div><h1>管理后台</h1><p>P1 模块占位：Apifox 契约暂未提供审核与举报接口。</p></div>' +
-        '<span class="pill pill-pending">待后端接口</span></div>' +
+      '<div class="page-head"><div><h1>管理后台</h1><p>商品审核、举报处理与用户封禁接口已实现（见接口文档第八节）。</p></div>' +
+        '<span class="pill pill-pending">静态示例</span></div>' +
       '<div class="mock-banner" style="margin:0 0 18px;max-width:none"><span class="dot"></span>' +
-        '<span>本页仅展示交互样式，数据为本地示例；接入后端后替换为 /admin 接口。</span></div>' +
+        '<span>本页仅展示交互样式，数据为本地示例；/admin 系列接口已在后端实现，本页尚未接入真实数据。</span></div>' +
       '<div class="admin-grid">' +
         '<div class="admin-card"><h3>商品审核队列</h3><div class="sub">当前策略：先发后审 + 敏感词拦截</div>' +
           pending.map(function (c) {
             return '<div class="admin-row"><div class="grow"><div class="t">' + esc(c.title) + '</div>' +
               '<div class="s">' + esc(c.categoryId) + ' · ¥' + money(c.price) + ' · ' + esc(c.sellerId) + '</div></div>' +
-              '<button class="btn btn-ghost btn-sm" disabled title="接口未定义">下架</button>' +
-              '<button class="btn btn-soft btn-sm" disabled title="接口未定义">通过</button></div>';
+              '<button class="btn btn-ghost btn-sm" disabled title="静态示例页，尚未接入接口">下架</button>' +
+              '<button class="btn btn-soft btn-sm" disabled title="静态示例页，尚未接入接口">通过</button></div>';
           }).join('') +
         '</div>' +
         '<div class="admin-card"><h3>举报处理</h3><div class="sub">目标：24h 首响，72h 结案</div>' +
           reports.map(function (r) {
             return '<div class="admin-row"><div class="grow"><div class="t">' + esc(r.target) + '</div>' +
               '<div class="s">' + esc(r.type) + ' · ' + esc(r.reason) + ' · ' + esc(r.time) + '</div></div>' +
-              '<button class="btn btn-ghost btn-sm" disabled title="接口未定义">驳回</button>' +
-              '<button class="btn btn-soft btn-sm" disabled title="接口未定义">处置</button></div>';
+              '<button class="btn btn-ghost btn-sm" disabled title="静态示例页，尚未接入接口">驳回</button>' +
+              '<button class="btn btn-soft btn-sm" disabled title="静态示例页，尚未接入接口">处置</button></div>';
           }).join('') +
         '</div>' +
       '</div>' +
       '<div class="form-card" style="margin-top:20px">' +
-        '<h3 style="font-size:15px;margin-bottom:8px">接口缺口说明</h3>' +
+        '<h3 style="font-size:15px;margin-bottom:8px">页面状态说明</h3>' +
         '<p class="small muted" style="line-height:1.9">' +
-          '当前契约共 50 个接口，已实现 26 个。本页对应的举报（第六节）、管理员审核与封禁尚未实现；' +
-          '站内通知（第九节）前端已就绪，后端接口补齐后自动生效。</p>' +
+          '接口契约共 50 个接口，后端已全部实现（举报见第七节、管理员审核与封禁见第八节、站内通知见第九节）。' +
+          '本页为交互样式示例，尚未接入 /admin 真实数据，按钮暂不可用。</p>' +
       '</div>';
   }
 
@@ -2623,7 +2628,7 @@
       }).catch(function (err) {
         el.disabled = false;
         if (CS.handleAuthError(err)) return;
-        toast(err && (err.status === 404 || err.code === 404) ? '通知服务暂未上线' : errorText(err), 'err');
+        toast(err && (err.status === 404 || err.code === 404) ? '通知服务暂不可用，请稍后重试' : errorText(err), 'err');
       });
     },
 
@@ -2636,7 +2641,7 @@
         toast('已删除该通知', 'ok');
       }).catch(function (err) {
         if (CS.handleAuthError(err)) return;
-        toast(err && (err.status === 404 || err.code === 404) ? '通知服务暂未上线' : errorText(err), 'err');
+        toast(err && (err.status === 404 || err.code === 404) ? '通知服务暂不可用，请稍后重试' : errorText(err), 'err');
       });
     },
 

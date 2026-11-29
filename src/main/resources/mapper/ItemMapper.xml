@@ -35,7 +35,7 @@
         WHERE id = #{id}
     </update>
     <select id="getCommoditiesByCondition" resultType="com.campusswap.entity.Item"
-            parameterType="com.campusswap.DTO.ItemDto">
+            parameterType="com.campusswap.dto.ItemDto">
         select * from item
         <where>
             <if test="keyword != null and keyword != ''">
@@ -81,7 +81,7 @@
         </if>
     </select>
     <select id="getMyCommodities" resultType="com.campusswap.entity.Item"
-            parameterType="com.campusswap.DTO.ItemDto">
+            parameterType="com.campusswap.dto.ItemDto">
         select * from item
         <where>
             <if test="userId != null and userId != ''">

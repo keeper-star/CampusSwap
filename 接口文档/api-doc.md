@@ -2,7 +2,7 @@
 
 > 版本：v3.2（黑马点评风格统一模板）
 > 事实来源：后端 `src/main/java/com/campusswap/`（Controller 映射、DTO、VO、Entity、Service 实现、Mapper XML）与前端 `nginx-config/campusswap-frontend/assets/js/app.js`、`api.js` 实际读取的字段。
-> 覆盖：50 个接口。已实现 45 个（示例基于真实代码结构）；未实现 5 个（站内通知，给出设计契约并标注【未实现】）。
+> 覆盖：50 个接口，全部已实现（示例基于真实代码结构）；站内通知模块（第九节）已接入真实接口与 WebSocket 实时推送。
 
 ## 目录
 
@@ -15,7 +15,7 @@
 - [六、文件上传模块（1 个）](#六文件上传模块1-个)
 - [七、举报模块（2 个）](#七举报模块2-个)
 - [八、管理模块（7 个）](#八管理模块7-个)
-- [九、站内通知模块（5 个，未实现）](#九站内通知模块5-个未实现)
+- [九、站内通知模块（5 个，已实现）](#九站内通知模块5-个已实现)
 - [附录 A：状态枚举与前后端映射](#附录-a状态枚举与前后端映射)
 - [附录 B：订单状态机与时序](#附录-b订单状态机与时序)
 - [附录 C：遗留问题（代码 bug）](#附录-c遗留问题代码-bug)
@@ -144,11 +144,11 @@ Authorization: Bearer <token>
 | 8.5 | 管理 | GET | `/api/v1/admin/users` | 已实现 |
 | 8.6 | 管理 | POST | `/api/v1/admin/users/{id}/ban` | 已实现 |
 | 8.7 | 管理 | POST | `/api/v1/admin/users/{id}/unban` | 已实现 |
-| 9.1 | 通知 | GET | `/api/v1/notifications` | 未实现 |
-| 9.2 | 通知 | GET | `/api/v1/notifications/unread-count` | 未实现 |
-| 9.3 | 通知 | POST | `/api/v1/notifications/{notificationId}/read` | 未实现 |
-| 9.4 | 通知 | POST | `/api/v1/notifications/read-all` | 未实现 |
-| 9.5 | 通知 | DELETE | `/api/v1/notifications/{notificationId}` | 未实现 |
+| 9.1 | 通知 | GET | `/api/v1/notifications` | 已实现 |
+| 9.2 | 通知 | GET | `/api/v1/notifications/unread-count` | 已实现 |
+| 9.3 | 通知 | POST | `/api/v1/notifications/{notificationId}/read` | 已实现 |
+| 9.4 | 通知 | POST | `/api/v1/notifications/read-all` | 已实现 |
+| 9.5 | 通知 | DELETE | `/api/v1/notifications/{notificationId}` | 已实现 |
 
 ## 一、用户模块（6 个）
 
@@ -2272,7 +2272,7 @@ Body（`application/json`）：
 
 ## 四、会话与消息模块（6 个）
 
-> 本模块 6 个接口由 `ConversationController` 实现，聊天实时帧由 WebSocket 的 `ChatSocketHandler` 推送；`MessageController` 仍为空类。前端消息页已接入真实接口，不再使用本地 Mock。
+> 本模块 6 个接口由 `ConversationController`（4.1–4.3、4.6）与 `MessageController`（4.4、4.5 消息拉取与发送）共同实现，聊天实时帧由 WebSocket 的 `ChatSocketHandler` 推送；前端消息页已接入真实接口，不再使用本地 Mock。
 > 下列字段即前端消息页实际读取的字段（`peerName`、`peerAvatar`、`itemTitle`、`lastMessagePreview`、`lastMessageAt`、`unread`、`senderId`、`senderName`、`content`、`type`、`createdAt`），示例值取自真实响应结构。
 
 ### 4.1 创建会话
@@ -3795,32 +3795,34 @@ Body（`application/json`）：
 
 - 解封后用户 `status = ACTIVE`，可正常登录。
 
-## 九、站内通知模块（5 个，未实现）
+## 九、站内通知模块（5 个，已实现）
 
 站内通知把「订单状态变化、商品审核结果、举报处理结果」等事件沉淀成可回查的消息中心。它与第四节的聊天消息是两条独立链路：聊天消息落 `message` 表、走 4.4 / 4.5 拉取，站内通知落 `notification` 表、走本章接口拉取；两者只在「消息」页并列展示，不共用 ID，也不共用未读计数。
 
-**【未实现】** `NotificationController` 目前只有类级 `@RequestMapping("/notification")`、类体为空；`INotificationService` / `NotificationServiceImpl` 仅继承 MyBatis-Plus 默认 CRUD，没有任何业务方法；`notification` 表与 `Notification` 实体已建（字段见下表）。以下 5 个接口为设计契约，当前调用返回 HTTP 404，前端尚未接入。
+**【已实现】** `NotificationController` 类级 `@RequestMapping("/notifications")`，提供 9.1–9.5 五个接口；`INotificationService` / `NotificationServiceImpl` 已实现分页查询（按 `type` / `readFlag` 条件过滤）、未读数统计、单条已读、全部已读、逻辑删除，均校验登录态与通知归属；返回 `NotificationVo`（`id` / `type` / `title` / `content` / `readFlag` / `refId` / `createdAt`）。前端「消息」页的通知 tab 已接入真实接口，不再使用 Mock。
 
-另需注意：`TradeOrderServiceImpl.payOrder()` 等业务动作目前既不写通知表、也不推送 WebSocket，因此补完下面这些接口后，还要在每个业务动作里插入一次「落库 + 事务提交后推送」，通知才会有内容。
+**写入与推送链路**：`TradeOrderServiceImpl` 的支付、取消、确认收货、发货、拒单，`OrderTask` 的超时自动取消 / 超时自动确认收货，以及 `AdminServiceImpl` 的商品审核（8.2）与举报处理（8.4），都会在事务提交后（`TransactionAfterCommitUtil.afterCommit`）写 `notification` 表，并通过 `ChatSocketHandler.sendToUser` 定向推送 `NOTIFICATION` 帧（帧结构见 9.6）。通知写入或推送失败只记日志，不影响审核 / 举报处理的主流程。
 
-**通知类型与触发时机**
+**通知类型与触发时机（按当前代码）**
 
-| type | 触发事件 | 接收人 | refId 含义 | 当前是否已触发 |
+| type | 触发事件 | 写入的接收人 | refId 含义 | 当前是否已触发 |
 | --- | --- | --- | --- | --- |
-| `ORDER_PAID` | 买家支付成功（3.4） | 卖家 | orderId | 否 |
-| `ORDER_SHIPPED` | 卖家发货（3.7） | 买家 | orderId | 否 |
-| `ORDER_CONFIRMED` | 买家确认收货（3.6） | 卖家 | orderId | 否 |
-| `ORDER_CANCELLED` | 买家取消 / 卖家拒单 / 超时自动取消（3.5） | 交易双方各一条 | orderId | 否 |
-| `ITEM_AUDITED` | 商品审核通过或驳回（8.2） | 卖家 | itemId | 否 |
-| `REPORT_RESULT` | 举报处理完成（8.4） | 举报人 | reportId | 否 |
+| `ORDER_PAID` | 买家支付成功（3.4） | 卖家 | orderId | 是 |
+| `ORDER_SHIPPED` | 卖家发货（3.7） | 买家 | orderId | 是 |
+| `ORDER_COMPLETED` | 买家确认收货（3.6） | 卖家 | orderId | 是 |
+| `ORDER_CONFIRMED` | 超时自动确认收货（`OrderTask`） | 买家 | orderId | 是 |
+| `ORDER_CANCELLED` | 买家取消（3.5）/ 超时自动取消（`OrderTask`） | 卖家 / 买家 | orderId | 是 |
+| `ORDER_UPDATED` | 卖家拒单 | 买家 | orderId | 是 |
+| `ITEM_AUDITED` | 商品审核通过或驳回（8.2） | 卖家 | itemId | 是 |
+| `REPORT_RESULT` | 举报处理完成（8.4） | 举报人 | reportId | 是 |
 
-实体注释里还提到 `ORDER_UPDATED`，可作上表订单类通知的统一兜底类型：前端只要判断 `type` 不属于 `NEW_MESSAGE`，就按站内通知渲染。
+> 说明：前端 `NOTIF_TYPE` / `NOTIF_FILTERS` 已覆盖上表全部 8 种类型；点击 `ITEM_AUDITED` 按 `refId` 跳商品详情，`REPORT_RESULT` 跳「我的举报」，其余订单类跳订单列表。
 
 ### 9.1 获取我的通知列表
 
 分页拉取当前登录用户收到的站内通知，按创建时间倒序。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已提供该接口，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -3904,7 +3906,7 @@ Query：
 
 给顶栏 / 「消息」页 tab 的红点用，只返回一个数字。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已提供该接口，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`GET`
 
@@ -3954,7 +3956,7 @@ Header：
 
 用户点开某条通知时调用。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已提供该接口，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -4011,7 +4013,7 @@ Path：
 
 「消息」页右上角「全部已读」。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已提供该接口，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`POST`
 
@@ -4060,7 +4062,7 @@ Header：
 
 用户左滑 / 点删除，仅对自己可见。
 
-**【未实现】** 当前调用返回 HTTP 404。
+**【已实现】** 后端已提供该接口，以下请求参数与响应字段均来自真实代码。
 
 **请求方式**：`DELETE`
 
@@ -4236,7 +4238,7 @@ Path：
 
 ## 附录 C：遗留问题（代码 bug）
 
-> 2026-11-28 第三轮核对：会话、评价、举报与管理模块已全部实现，第四、五、七、八章的状态与字段已按真实代码校正；章节顺序调整为「已实现主体（一~八）→ 待实现模块（九）」。C.1 为已解决项，C.2/C.3 为仍存在的字段差异，C.4 新增 O6–O11。
+> 2026-11-29 第四轮核对：会话、评价、举报、管理与站内通知模块已全部实现，第四、五、七、八、九章的状态与字段已按真实代码校正。C.1 为已解决项，C.2/C.3 为仍存在的字段差异，C.4 为其他行为/数据问题。
 
 ### C.1 已解决（本轮代码修复，文档已同步）
 
@@ -4252,6 +4254,7 @@ Path：
 | D5 | 发布商品 `id` 恒为 `null` | 已回填真实商品 ID |
 | D6 | 创建订单 `id` 恒为 `null` | 已回填真实订单 ID |
 | D7 | 订单列表元素内冗余 `total` | 已删除，只保留顶层 `total` |
+| O10 | 订单动作不写通知、不推 WebSocket | 已实现：五类订单动作与两个定时任务均落库通知，事务提交后推送 `NOTIFICATION` 帧 |
 
 ### C.2 仍存在的 C 类（前端读取、后端不返回/为空）
 
@@ -4280,5 +4283,4 @@ Path：
 | O7 | 评价提交无重复校验、匿名未脱敏 | 同一用户可对同一订单重复评价；`anonymous = true` 时仍返回真实昵称与头像 |
 | O8 | 发消息不回写会话摘要 | `last_message_at` / `last_message_preview` 停留在建会话时的「您与 xx 的会话」 |
 | O9 | 会话列表无 `ORDER BY` | 按主键顺序返回，最新会话不一定排在最前，需前端自行排序 |
-| O10 | 订单动作不写通知、不推 WebSocket | 支付/发货/收货/取消均无 `notification` 记录，通知中心拿不到内容 |
 | O11 | `GET /users/{userId}` 未返回 `rating_avg`、`rating_count` | 前端无法展示平均星级与评价总数，只能显示评价条数 |
