@@ -1,7 +1,8 @@
 package com.campusswap.utils;
 
 public class RedisConstants {
-    public static final String TOKEN_KEY="login:token:";
+    /** JWT 白名单：login:jwt:<jti> -> userId，TTL 由 TOKEN_TIME 控制，登出/封禁时删除 */
+    public static final String JWT_KEY="login:jwt:";
     public static final String CATEGORY_KEY="category:";
     public static final String USER_KEY="login:user:";
     public static final String FAVORITE_KEY="favorite:";

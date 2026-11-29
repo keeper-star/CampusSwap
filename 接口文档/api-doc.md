@@ -41,7 +41,7 @@
 Authorization: Bearer <token>
 ```
 
-- token 存于 Redis `login:token:<token>`，值为用户 ID；有效期 3600 分钟，每次命中有效 token 自动续期 1 小时。
+- token 为 JWT（HMAC 签名，携带 `userId` 与 `jti`），签名密钥由环境变量 `JWT_SECRET` 注入（≥ 32 字节，不入库）。服务端验签后还需查 Redis 白名单 `login:jwt:<jti>` 确认未登出、未被封禁；白名单有效期 60 分钟，每次请求自动续期，JWT 的 `expire-days: 7` 仅为硬上限。登出或封禁会立即删除白名单使令牌失效。
 - 白名单（无需登录）：`/auth/register`、`/auth/login`、`/categories`、`/commodities`、`/commodities/{id}`、`/users/{userId}`。
 - `/user/me`、`/users/me/commodities`、`/users/me/favorites`、所有写操作与订单接口均需登录。
 - `GET /commodities/{id}` 允许匿名；若携带 token，会额外返回当前用户的 `favorited`。

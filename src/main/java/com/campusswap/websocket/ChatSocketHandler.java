@@ -1,6 +1,6 @@
 package com.campusswap.websocket;
 
-import org.springframework.data.redis.core.StringRedisTemplate;
+import com.campusswap.utils.JwtUtil;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -13,10 +13,6 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
-
-import static com.campusswap.utils.RedisConstants.TOKEN_KEY;
-import static com.campusswap.utils.RedisConstants.TOKEN_TIME;
 
 /**
  * 聊天 WebSocket 处理器（Spring 原生 WebSocketHandler，不依赖 JSR-356 的 @ServerEndpoint）
@@ -30,10 +26,10 @@ public class ChatSocketHandler extends TextWebSocketHandler {
     /** userId -> session */
     private static final Map<Long, WebSocketSession> SESSIONS = new ConcurrentHashMap<>();
 
-    private final StringRedisTemplate stringRedisTemplate;
+    private final JwtUtil jwtUtil;
 
-    public ChatSocketHandler(StringRedisTemplate stringRedisTemplate) {
-        this.stringRedisTemplate = stringRedisTemplate;
+    public ChatSocketHandler(JwtUtil jwtUtil) {
+        this.jwtUtil = jwtUtil;
     }
 
     /**
@@ -133,15 +129,7 @@ public class ChatSocketHandler extends TextWebSocketHandler {
             return null;
         }
         token = URLDecoder.decode(token, StandardCharsets.UTF_8);
-        String userId = stringRedisTemplate.opsForValue().get(TOKEN_KEY + token);
-        stringRedisTemplate.expire(TOKEN_KEY + token, TOKEN_TIME, TimeUnit.MINUTES);
-        if (userId == null) {
-            return null;
-        }
-        try {
-            return Long.valueOf(userId);
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        // 验签 + 白名单校验，命中后由 JwtUtil 完成滑动续期
+        return jwtUtil.verify(token);
     }
 }

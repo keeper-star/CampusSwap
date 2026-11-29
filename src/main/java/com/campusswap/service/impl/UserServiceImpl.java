@@ -1,12 +1,12 @@
 package com.campusswap.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.lang.UUID;
 import cn.hutool.json.JSONUtil;
 import com.campusswap.dto.UpdateUserDTO;
 import com.campusswap.dto.UserLoginDTO;
 import com.campusswap.dto.UserRegisterDTO;
 import com.campusswap.utils.BaseContext;
+import com.campusswap.utils.JwtUtil;
 import com.campusswap.utils.Result;
 import com.campusswap.vo.*;
 import com.campusswap.entity.User;
@@ -36,6 +36,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Resource
     private StringRedisTemplate stringRedisTemplate;
+
+    @Resource
+    private JwtUtil jwtUtil;
 
     @Resource
     private ItemMapper itemMapper;
@@ -112,9 +115,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         user.setPasswordHash(PASSWORD_ENCODER.encode(userRegisterDTO.getPasswordHash()));
         this.save(user);
 
-        String token = UUID.randomUUID().toString(true);
-        stringRedisTemplate.opsForValue().set(
-                TOKEN_KEY + token, user.getId().toString(), TOKEN_TIME, MINUTES);
+        // 签发 JWT 并写入 Redis 白名单（登出/封禁可即时撤销）
+        String token = jwtUtil.issue(user.getId());
         cacheUser(user);
 
         UserRegisterVO vo = new UserRegisterVO();
@@ -142,7 +144,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         } else {
             stringRedisTemplate.delete(USER_KEY + userId);
         }
-        stringRedisTemplate.delete(TOKEN_KEY + token);
+        // 删除 JWT 白名单，令牌立即失效
+        jwtUtil.revoke(token);
         BaseContext.close();
         return Result.ok();
     }
@@ -250,9 +253,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (!passwordMatches(userLoginDTO.getPasswordHash(), user)) {
             return Result.fail("密码错误,请重新输入");
         }
-        String token = UUID.randomUUID().toString(true);
-        stringRedisTemplate.opsForValue().set(
-                TOKEN_KEY + token, user.getId().toString(), TOKEN_TIME, MINUTES);
+        // 签发 JWT 并写入 Redis 白名单（登出/封禁可即时撤销）
+        String token = jwtUtil.issue(user.getId());
         cacheUser(user);
         UserLoginVO vo = new UserLoginVO();
         BeanUtils.copyProperties(user, vo);
