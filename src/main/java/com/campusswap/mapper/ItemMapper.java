@@ -1,7 +1,7 @@
 package com.campusswap.mapper;
 
-import com.campusswap.DTO.ItemDto;
-import com.campusswap.DTO.ItemPublishDto;
+import com.campusswap.dto.ItemDto;
+import com.campusswap.dto.ItemPublishDto;
 import com.campusswap.entity.Item;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.github.pagehelper.Page;

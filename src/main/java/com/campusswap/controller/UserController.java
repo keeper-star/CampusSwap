@@ -1,10 +1,10 @@
 package com.campusswap.controller;
 
 
-import com.campusswap.DTO.UpdateUserDTO;
-import com.campusswap.DTO.UserLoginDTO;
-import com.campusswap.DTO.UserRegisterDTO;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.UpdateUserDTO;
+import com.campusswap.dto.UserLoginDTO;
+import com.campusswap.dto.UserRegisterDTO;
+import com.campusswap.utils.Result;
 import com.campusswap.service.IUserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;

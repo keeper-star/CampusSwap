@@ -1,6 +1,6 @@
 package com.campusswap.mapper;
 
-import com.campusswap.DTO.ItemDto;
+import com.campusswap.dto.ItemDto;
 import com.campusswap.entity.Category;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.campusswap.entity.Item;

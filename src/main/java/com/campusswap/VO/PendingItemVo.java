@@ -1,4 +1,4 @@
-package com.campusswap.VO;
+package com.campusswap.vo;
 
 import lombok.Data;
 

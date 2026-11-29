@@ -1,6 +1,6 @@
 package com.campusswap.service.impl;
 
-import com.campusswap.Utils.BaseContext;
+import com.campusswap.utils.BaseContext;
 import com.campusswap.entity.AdminLog;
 import com.campusswap.mapper.AdminLogMapper;
 import com.campusswap.service.IAdminLogService;

@@ -1,13 +1,13 @@
 package com.campusswap.service.impl;
 
 import cn.hutool.json.JSONUtil;
-import com.campusswap.DTO.ItemDto;
-import com.campusswap.DTO.ItemPublishDto;
-import com.campusswap.Utils.BaseContext;
-import com.campusswap.Utils.OssUtil;
-import com.campusswap.Utils.Result;
-import com.campusswap.VO.ItemPublishVo;
-import com.campusswap.VO.UpdateItemVo;
+import com.campusswap.dto.ItemDto;
+import com.campusswap.dto.ItemPublishDto;
+import com.campusswap.utils.BaseContext;
+import com.campusswap.utils.OssUtil;
+import com.campusswap.utils.Result;
+import com.campusswap.vo.ItemPublishVo;
+import com.campusswap.vo.UpdateItemVo;
 import com.campusswap.entity.*;
 import com.campusswap.mapper.FavoriteMapper;
 import com.campusswap.mapper.ItemImageMapper;
@@ -36,8 +36,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.campusswap.Utils.RedisConstants.*;
-import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
+import static com.campusswap.utils.RedisConstants.*;
+import static com.campusswap.utils.TransactionAfterCommitUtil.afterCommit;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -400,14 +400,13 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
      */
     @Transactional
     @Override
-    public Result deleteCommodity(Integer id) {
+    public Result deleteCommodity(Long id) {
         if (id == null) {
             return Result.fail("商品ID不能为空");
         }
         Long userId = BaseContext.getUserId();
-        long idLong = id.longValue();
         Item item = this.lambdaQuery()
-                .eq(Item::getId, idLong)
+                .eq(Item::getId, id)
                 .eq(Item::getDeleted, false)
                 .one();
         if (item == null) {
@@ -418,20 +417,20 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         }
         List<String> imageUrls = itemImageMapper.selectList(
                 new LambdaQueryWrapper<ItemImage>()
-                        .eq(ItemImage::getItemId, idLong)
+                        .eq(ItemImage::getItemId, id)
                         .eq(ItemImage::getDeleted, false)
         ).stream().map(ItemImage::getUrl).toList();
 
         this.lambdaUpdate()
-                .eq(Item::getId, idLong)
+                .eq(Item::getId, id)
                 .set(Item::getDeleted, true)
                 .update();
 
-        itemImageMapper.deleteByItemId(idLong);
+        itemImageMapper.deleteByItemId(id);
 
         favoriteMapper.delete(
                 new LambdaQueryWrapper<Favorite>()
-                        .eq(Favorite::getItemId, idLong)
+                        .eq(Favorite::getItemId, id )
         );
         afterCommit(() -> {
             // 删除图片缓存
@@ -439,11 +438,11 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
                 OssUtil.deleteOssFile(ossClient, ossBucket, ossEndpoint, url);
             }
             // 删除商品缓存和用户商品缓存
-            cleaned(idLong, userId);
+            cleaned(id, userId);
             // 删除收藏缓存
             HashSet<String> favKeys = new HashSet<>();
             stringRedisTemplate.scan(ScanOptions.scanOptions()
-                    .match(FAVORITE_KEY + "*:" + idLong)
+                    .match(FAVORITE_KEY + "*:" + id)
                     .build()
             ).forEachRemaining(favKeys::add);
             if (!favKeys.isEmpty()) {

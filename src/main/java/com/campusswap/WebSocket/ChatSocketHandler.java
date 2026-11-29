@@ -1,4 +1,4 @@
-package com.campusswap.WebSocket;
+package com.campusswap.websocket;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -15,8 +15,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-import static com.campusswap.Utils.RedisConstants.TOKEN_KEY;
-import static com.campusswap.Utils.RedisConstants.TOKEN_TIME;
+import static com.campusswap.utils.RedisConstants.TOKEN_KEY;
+import static com.campusswap.utils.RedisConstants.TOKEN_TIME;
 
 /**
  * 聊天 WebSocket 处理器（Spring 原生 WebSocketHandler，不依赖 JSR-356 的 @ServerEndpoint）

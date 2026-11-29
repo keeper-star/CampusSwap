@@ -1,4 +1,4 @@
-package com.campusswap.Utils;
+package com.campusswap.utils;
 import com.aliyun.oss.OSS;
 import org.springframework.web.multipart.MultipartFile;
 

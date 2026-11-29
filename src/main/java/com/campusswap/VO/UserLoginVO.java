@@ -1,6 +1,6 @@
-package com.campusswap.VO;
+package com.campusswap.vo;
 
-import com.campusswap.Utils.BaseContext;
+import com.campusswap.utils.BaseContext;
 import lombok.Data;
 
 import java.math.BigDecimal;

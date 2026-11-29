@@ -1,4 +1,4 @@
-package com.campusswap.Utils;
+package com.campusswap.utils;
 
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.concurrent.TimeUnit;
 
-import static com.campusswap.Utils.RedisConstants.TOKEN_KEY;
-import static com.campusswap.Utils.RedisConstants.TOKEN_TIME;
+import static com.campusswap.utils.RedisConstants.TOKEN_KEY;
+import static com.campusswap.utils.RedisConstants.TOKEN_TIME;
 
 @Component
 public class UserTokenFlush implements HandlerInterceptor {

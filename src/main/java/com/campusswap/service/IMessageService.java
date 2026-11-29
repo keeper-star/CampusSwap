@@ -1,7 +1,7 @@
 package com.campusswap.service;
 
-import com.campusswap.DTO.SendMessageDto;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.SendMessageDto;
+import com.campusswap.utils.Result;
 import com.campusswap.entity.Message;
 import com.baomidou.mybatisplus.extension.service.IService;
 

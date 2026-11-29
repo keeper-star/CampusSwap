@@ -1,4 +1,4 @@
-package com.campusswap.VO;
+package com.campusswap.vo;
 
 import com.campusswap.entity.User;
 import lombok.Data;

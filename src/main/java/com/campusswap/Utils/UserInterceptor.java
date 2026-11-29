@@ -1,4 +1,4 @@
-package com.campusswap.Utils;
+package com.campusswap.utils;
 
 import cn.hutool.json.JSONUtil;
 import jakarta.servlet.http.HttpServletRequest;

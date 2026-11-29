@@ -1,7 +1,7 @@
 package com.campusswap.controller;
 
-import com.campusswap.DTO.ReportDto;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.ReportDto;
+import com.campusswap.utils.Result;
 import com.campusswap.service.IReportService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;

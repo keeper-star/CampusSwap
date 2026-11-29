@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusswap.mapper.ConversationMapper">
-    <select id="getConversationVoList" resultType="com.campusswap.VO.ConversationVo">
+    <select id="getConversationVoList" resultType="com.campusswap.vo.ConversationVo">
         select c.*,u.id as peer_id, u.nickname as peer_name,u.avatar_url as peer_avatar,i.title as item_title,
         case when c.seller_id = #{userId}
             then c.seller_unread

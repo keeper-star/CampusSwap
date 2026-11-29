@@ -1,8 +1,8 @@
 package com.campusswap.service.impl;
 
 import cn.hutool.json.JSONUtil;
-import com.campusswap.Utils.Result;
-import com.campusswap.VO.CategoryVo;
+import com.campusswap.utils.Result;
+import com.campusswap.vo.CategoryVo;
 import com.campusswap.entity.Category;
 import com.campusswap.mapper.CategoryMapper;
 import com.campusswap.service.ICategoryService;
@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.campusswap.Utils.RedisConstants.CATEGORY_KEY;
-import static com.campusswap.Utils.RedisConstants.CATEGORY_TIME;
+import static com.campusswap.utils.RedisConstants.CATEGORY_KEY;
+import static com.campusswap.utils.RedisConstants.CATEGORY_TIME;
 
 /**
  * <p>

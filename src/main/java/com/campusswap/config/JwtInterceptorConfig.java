@@ -1,7 +1,7 @@
 package com.campusswap.config;
 
-import com.campusswap.Utils.UserInterceptor;
-import com.campusswap.Utils.UserTokenFlush;
+import com.campusswap.utils.UserInterceptor;
+import com.campusswap.utils.UserTokenFlush;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;

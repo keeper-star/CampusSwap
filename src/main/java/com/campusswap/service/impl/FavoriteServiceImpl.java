@@ -1,8 +1,8 @@
 package com.campusswap.service.impl;
 import cn.hutool.json.JSONUtil;
-import com.campusswap.Utils.BaseContext;
-import com.campusswap.Utils.Result;
-import com.campusswap.VO.FavoriteVo;
+import com.campusswap.utils.BaseContext;
+import com.campusswap.utils.Result;
+import com.campusswap.vo.FavoriteVo;
 import com.campusswap.entity.Favorite;
 import com.campusswap.entity.Item;
 import com.campusswap.mapper.FavoriteMapper;
@@ -20,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import static com.campusswap.Utils.RedisConstants.*;
-import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
+import static com.campusswap.utils.RedisConstants.*;
+import static com.campusswap.utils.TransactionAfterCommitUtil.afterCommit;
 
 /**
  * <p>

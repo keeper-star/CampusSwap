@@ -1,4 +1,4 @@
-package com.campusswap.Utils;
+package com.campusswap.utils;
 
 public class RedisConstants {
     public static final String TOKEN_KEY="login:token:";

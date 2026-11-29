@@ -1,8 +1,8 @@
 package com.campusswap.controller;
 
 
-import com.campusswap.DTO.SendMessageDto;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.SendMessageDto;
+import com.campusswap.utils.Result;
 import com.campusswap.service.IMessageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;

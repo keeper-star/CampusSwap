@@ -1,6 +1,6 @@
 package com.campusswap.mapper;
 
-import com.campusswap.VO.OrderPageVo;
+import com.campusswap.vo.OrderPageVo;
 import com.campusswap.entity.TradeOrder;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;

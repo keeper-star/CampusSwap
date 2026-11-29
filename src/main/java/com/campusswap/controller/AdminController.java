@@ -1,10 +1,10 @@
 package com.campusswap.controller;
 
-import com.campusswap.DTO.AuditItemDto;
-import com.campusswap.DTO.BanUserDto;
-import com.campusswap.DTO.HandleReportDto;
-import com.campusswap.DTO.UnbanUserDto;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.AuditItemDto;
+import com.campusswap.dto.BanUserDto;
+import com.campusswap.dto.HandleReportDto;
+import com.campusswap.dto.UnbanUserDto;
+import com.campusswap.utils.Result;
 import com.campusswap.service.IAdminService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;

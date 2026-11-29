@@ -3,8 +3,8 @@ package com.campusswap.service.impl;
 import cn.hutool.core.lang.UUID;
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.model.ObjectMetadata;
-import com.campusswap.Utils.OssUtil;
-import com.campusswap.Utils.Result;
+import com.campusswap.utils.OssUtil;
+import com.campusswap.utils.Result;
 import com.campusswap.entity.ItemImage;
 import com.campusswap.mapper.ItemImageMapper;
 import com.campusswap.service.IItemImageService;
@@ -17,8 +17,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.Map;
 
-import static com.campusswap.Utils.OssUtil.contentTypeOf;
-import static com.campusswap.Utils.OssUtil.extensionOf;
+import static com.campusswap.utils.OssUtil.contentTypeOf;
+import static com.campusswap.utils.OssUtil.extensionOf;
 
 /**
  * <p>

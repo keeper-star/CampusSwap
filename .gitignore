@@ -4,6 +4,9 @@ application-local.yaml
 .env
 *.local.yml
 
+# IDEA 运行配置（环境变量里含数据库/OSS 凭据，禁止入库）
+.idea/runConfigurations/
+
 # 运行与构建产物
 target/
 logs/

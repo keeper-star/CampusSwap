@@ -1,9 +1,9 @@
 package com.campusswap.service.impl;
 
-import com.campusswap.DTO.ReportDto;
-import com.campusswap.Utils.BaseContext;
-import com.campusswap.Utils.Result;
-import com.campusswap.VO.ReportVo;
+import com.campusswap.dto.ReportDto;
+import com.campusswap.utils.BaseContext;
+import com.campusswap.utils.Result;
+import com.campusswap.vo.ReportVo;
 import com.campusswap.entity.Item;
 import com.campusswap.entity.Message;
 import com.campusswap.entity.Report;

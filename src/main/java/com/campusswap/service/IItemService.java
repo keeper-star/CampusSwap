@@ -1,8 +1,8 @@
 package com.campusswap.service;
 
-import com.campusswap.DTO.ItemDto;
-import com.campusswap.DTO.ItemPublishDto;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.ItemDto;
+import com.campusswap.dto.ItemPublishDto;
+import com.campusswap.utils.Result;
 import com.campusswap.entity.Item;
 import com.baomidou.mybatisplus.extension.service.IService;
 
@@ -26,7 +26,7 @@ public interface IItemService extends IService<Item> {
 
     Result updateCommodityStatus(Long id, String status);
 
-    Result deleteCommodity(Integer id);
+    Result deleteCommodity(Long id);
 
     Result getMyCommodities(String status, Integer page, Integer size);
 }

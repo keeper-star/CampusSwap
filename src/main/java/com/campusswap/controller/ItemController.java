@@ -1,9 +1,9 @@
 package com.campusswap.controller;
 
 
-import com.campusswap.DTO.ItemDto;
-import com.campusswap.DTO.ItemPublishDto;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.ItemDto;
+import com.campusswap.dto.ItemPublishDto;
+import com.campusswap.utils.Result;
 import com.campusswap.service.IItemService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -70,7 +70,7 @@ public class ItemController {
      * 删除商品
      */
     @DeleteMapping("/commodities/{id}")
-    public Result deleteCommodity(@PathVariable Integer id) {
+    public Result deleteCommodity(@PathVariable Long id) {
         return itemService.deleteCommodity(id);
     }
 

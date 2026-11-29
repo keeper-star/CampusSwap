@@ -1,4 +1,4 @@
-package com.campusswap.DTO;
+package com.campusswap.dto;
 
 import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;

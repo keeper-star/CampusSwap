@@ -1,17 +1,17 @@
 package com.campusswap.service.impl;
 
 import cn.hutool.json.JSONUtil;
-import com.campusswap.DTO.AuditItemDto;
-import com.campusswap.DTO.BanUserDto;
-import com.campusswap.DTO.HandleReportDto;
-import com.campusswap.DTO.UnbanUserDto;
-import com.campusswap.Utils.BaseContext;
-import com.campusswap.Utils.Result;
-import com.campusswap.Utils.TransactionAfterCommitUtil;
-import com.campusswap.VO.AdminReportVo;
-import com.campusswap.VO.AdminUserVo;
-import com.campusswap.VO.PendingItemVo;
-import com.campusswap.VO.ReportVo;
+import com.campusswap.dto.AuditItemDto;
+import com.campusswap.dto.BanUserDto;
+import com.campusswap.dto.HandleReportDto;
+import com.campusswap.dto.UnbanUserDto;
+import com.campusswap.utils.BaseContext;
+import com.campusswap.utils.Result;
+import com.campusswap.utils.TransactionAfterCommitUtil;
+import com.campusswap.vo.AdminReportVo;
+import com.campusswap.vo.AdminUserVo;
+import com.campusswap.vo.PendingItemVo;
+import com.campusswap.vo.ReportVo;
 import com.campusswap.entity.Item;
 import com.campusswap.entity.Report;
 import com.campusswap.entity.User;
@@ -36,10 +36,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import static com.campusswap.Utils.RedisConstants.COMMODITY_KEY;
-import static com.campusswap.Utils.RedisConstants.COMMODITY_TIME;
-import static com.campusswap.Utils.RedisConstants.MY_COMMODITY_KEY;
-import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
+import static com.campusswap.utils.RedisConstants.COMMODITY_KEY;
+import static com.campusswap.utils.RedisConstants.COMMODITY_TIME;
+import static com.campusswap.utils.RedisConstants.MY_COMMODITY_KEY;
+import static com.campusswap.utils.TransactionAfterCommitUtil.afterCommit;
 
 /**
  * <p>

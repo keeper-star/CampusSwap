@@ -1,9 +1,9 @@
 package com.campusswap.service.impl;
 
-import com.campusswap.DTO.ReviewDto;
-import com.campusswap.Utils.BaseContext;
-import com.campusswap.Utils.Result;
-import com.campusswap.VO.ReviewVo;
+import com.campusswap.dto.ReviewDto;
+import com.campusswap.utils.BaseContext;
+import com.campusswap.utils.Result;
+import com.campusswap.vo.ReviewVo;
 import com.campusswap.entity.Item;
 import com.campusswap.entity.Review;
 import com.campusswap.entity.TradeOrder;

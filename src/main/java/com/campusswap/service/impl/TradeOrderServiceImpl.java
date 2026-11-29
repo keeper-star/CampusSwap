@@ -2,19 +2,23 @@ package com.campusswap.service.impl;
 
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
-import com.campusswap.DTO.TradeOrderDto;
-import com.campusswap.Utils.BaseContext;
-import com.campusswap.Utils.OrderIdUtil;
-import com.campusswap.Utils.Result;
-import com.campusswap.VO.OrderPageVo;
-import com.campusswap.VO.PayVo;
-import com.campusswap.VO.TradeOrderVo;
+import com.campusswap.dto.TradeOrderDto;
+import com.campusswap.utils.BaseContext;
+import com.campusswap.utils.OrderIdUtil;
+import com.campusswap.utils.Result;
+import com.campusswap.vo.NotificationVo;
+import com.campusswap.vo.OrderPageVo;
+import com.campusswap.vo.PayVo;
+import com.campusswap.vo.TradeOrderVo;
+import com.campusswap.websocket.ChatSocketHandler;
 import com.campusswap.entity.Item;
+import com.campusswap.entity.Notification;
 import com.campusswap.entity.TradeOrder;
 import com.campusswap.entity.User;
 import com.campusswap.mapper.ItemMapper;
 import com.campusswap.mapper.TradeOrderMapper;
 import com.campusswap.mapper.UserMapper;
+import com.campusswap.service.INotificationService;
 import com.campusswap.service.ITradeOrderService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.pagehelper.Page;
@@ -35,8 +39,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static com.campusswap.Utils.RedisConstants.*;
-import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
+import static com.campusswap.utils.RedisConstants.*;
+import static com.campusswap.utils.TransactionAfterCommitUtil.afterCommit;
 
 /**
  * <p>
@@ -60,6 +64,12 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
 
     @Autowired
     private UserMapper userMapper;
+
+    @Autowired
+    private INotificationService notificationService;
+
+    @Autowired
+    private ChatSocketHandler chatSocketHandler;
     /**
      * 创建订单
      * @param tradeOrderDto
@@ -323,6 +333,11 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         payVo.setOrderNo(tradeOrder.getOrderNo());
         payVo.setStatus("PENDING_SHIP");
         deleteRedisData(tradeOrder);
+        afterCommit(() -> {
+            Long userId = tradeOrder.getSellerId();
+            String content = "您的订单" + tradeOrder.getOrderNo() + "已支付，请尽快发货";
+            notifyUser(tradeOrder, userId, content, "ORDER_PAID");
+        });
         return Result.ok(payVo);
     }
 
@@ -361,6 +376,11 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         item.setStatus("ON_SALE");
         itemMapper.updateById(item);
         deleteRedisData(tradeOrder);
+        afterCommit(() -> {
+            Long userId = tradeOrder.getSellerId();
+            String content = "您的订单" + tradeOrder.getOrderNo() + "已取消，取消原因：" + cancelReason;
+            notifyUser(tradeOrder, userId, content, "ORDER_CANCELLED");
+        });
         return Result.ok();
     }
 
@@ -407,6 +427,11 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         user.setCreditScore(user.getCreditScore() == null ? 10 : user.getCreditScore() + 10);
         userMapper.updateById(user);
         deleteRedisData(tradeOrder);
+        afterCommit(() -> {
+            Long userId = tradeOrder.getSellerId();
+            String content = "您的订单" + tradeOrder.getOrderNo() + "已确认收货";
+            notifyUser(tradeOrder, userId, content, "ORDER_COMPLETED");
+        });
         return Result.ok();
     }
 
@@ -433,8 +458,15 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
             return Result.fail("订单状态异常，请稍后重试");
         }
         deleteRedisData(tradeOrder);
+        afterCommit(() -> {
+            Long userId = tradeOrder.getBuyerId();
+            String content = "您的订单" + tradeOrder.getOrderNo() + "已发货";
+            notifyUser(tradeOrder, userId, content, "ORDER_SHIPPED");
+        });
         return Result.ok();
     }
+
+
 
     /**
      * 卖家拒绝发货
@@ -468,8 +500,41 @@ public class TradeOrderServiceImpl extends ServiceImpl<TradeOrderMapper, TradeOr
         item.setStatus("ON_SALE");
         itemMapper.updateById(item);
         deleteRedisData(tradeOrder);
+        afterCommit(() -> {
+            Long userId = tradeOrder.getBuyerId();
+            String content = "您的订单" + tradeOrder.getOrderNo() + "已拒绝，拒绝原因：" + rejectReason;
+            notifyUser(tradeOrder, userId, content, "ORDER_UPDATED");
+        });
         return Result.ok();
     }
+
+    /**
+     * 通知用户订单状态更新
+     * @param tradeOrder
+     * @param userId
+     * @param content
+     * @param type
+     */
+    private void notifyUser(TradeOrder tradeOrder,Long userId,String content,String type) {
+        Notification notification = new Notification();
+        notification.setUserId(userId);
+        notification.setType(type);
+        notification.setTitle("订单状态更新");
+        notification.setContent(content);
+        notification.setReadFlag(false);
+        notification.setRefId(tradeOrder.getId());
+        notification.setCreatedAt(LocalDateTime.now());
+        notification.setUpdatedAt(LocalDateTime.now());
+        notificationService.save(notification);
+        NotificationVo notificationVo = new NotificationVo();
+        BeanUtils.copyProperties(notification, notificationVo);
+        Map<String, Object> map = new HashMap<>();
+        map.put("type","NOTIFICATION");
+        map.put("data",notificationVo);
+        chatSocketHandler.sendToUser(tradeOrder.getBuyerId(), JSONUtil.toJsonStr(map));
+    }
+
+
     /**
      * 删除订单相关缓存数据
      * @param tradeOrder

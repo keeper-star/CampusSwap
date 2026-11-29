@@ -1,7 +1,7 @@
 package com.campusswap.controller;
 
-import com.campusswap.DTO.ReviewDto;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.ReviewDto;
+import com.campusswap.utils.Result;
 import com.campusswap.service.IReviewService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;

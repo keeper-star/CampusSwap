@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusswap.mapper.ReportMapper">
-    <select id="getReportVoList" resultType="com.campusswap.VO.ReportVo">
+    <select id="getReportVoList" resultType="com.campusswap.vo.ReportVo">
         select * from report
         <where>
             <if test="reportIds != null and reportIds.size() > 0">
@@ -32,7 +32,7 @@
 
     </select>
 
-    <select id="getAdminReportVoList" resultType="com.campusswap.VO.ReportVo">
+    <select id="getAdminReportVoList" resultType="com.campusswap.vo.ReportVo">
         select r.id,
                r.reporter_id,
                ru.nickname as reporter_nickname,

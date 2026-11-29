@@ -1,6 +1,6 @@
 package com.campusswap.service;
 
-import com.campusswap.Utils.Result;
+import com.campusswap.utils.Result;
 import com.campusswap.entity.ItemImage;
 import com.baomidou.mybatisplus.extension.service.IService;
 import org.springframework.web.multipart.MultipartFile;

@@ -1,6 +1,6 @@
 package com.campusswap.mapper;
 
-import com.campusswap.VO.FavoriteVo;
+import com.campusswap.vo.FavoriteVo;
 import com.campusswap.entity.Favorite;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Select;

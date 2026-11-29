@@ -1,9 +1,9 @@
 package com.campusswap.service;
 
-import com.campusswap.DTO.UpdateUserDTO;
-import com.campusswap.DTO.UserLoginDTO;
-import com.campusswap.DTO.UserRegisterDTO;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.UpdateUserDTO;
+import com.campusswap.dto.UserLoginDTO;
+import com.campusswap.dto.UserRegisterDTO;
+import com.campusswap.utils.Result;
 import com.campusswap.entity.User;
 import com.baomidou.mybatisplus.extension.service.IService;
 

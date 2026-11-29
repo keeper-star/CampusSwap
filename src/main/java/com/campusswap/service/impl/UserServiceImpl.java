@@ -3,12 +3,12 @@ package com.campusswap.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.lang.UUID;
 import cn.hutool.json.JSONUtil;
-import com.campusswap.DTO.UpdateUserDTO;
-import com.campusswap.DTO.UserLoginDTO;
-import com.campusswap.DTO.UserRegisterDTO;
-import com.campusswap.Utils.BaseContext;
-import com.campusswap.Utils.Result;
-import com.campusswap.VO.*;
+import com.campusswap.dto.UpdateUserDTO;
+import com.campusswap.dto.UserLoginDTO;
+import com.campusswap.dto.UserRegisterDTO;
+import com.campusswap.utils.BaseContext;
+import com.campusswap.utils.Result;
+import com.campusswap.vo.*;
 import com.campusswap.entity.User;
 import com.campusswap.entity.Item;
 import com.campusswap.entity.TradeOrder;
@@ -27,8 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
-import static com.campusswap.Utils.RedisConstants.*;
-import static com.campusswap.Utils.TransactionAfterCommitUtil.afterCommit;
+import static com.campusswap.utils.RedisConstants.*;
+import static com.campusswap.utils.TransactionAfterCommitUtil.afterCommit;
 import static java.util.concurrent.TimeUnit.MINUTES;
 
 @Service

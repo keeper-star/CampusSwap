@@ -1,6 +1,6 @@
 package com.campusswap.config;
 
-import com.campusswap.Utils.Result;
+import com.campusswap.utils.Result;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;

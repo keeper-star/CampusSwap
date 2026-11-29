@@ -1,9 +1,9 @@
 package com.campusswap.controller;
 
 
-import com.campusswap.DTO.CancelOrderDto;
-import com.campusswap.DTO.TradeOrderDto;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.CancelOrderDto;
+import com.campusswap.dto.TradeOrderDto;
+import com.campusswap.utils.Result;
 import com.campusswap.service.ITradeOrderService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;

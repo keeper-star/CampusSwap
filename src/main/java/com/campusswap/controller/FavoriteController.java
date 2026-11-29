@@ -2,7 +2,7 @@ package com.campusswap.controller;
 
 import com.campusswap.service.IFavoriteService;
 
-import com.campusswap.Utils.Result;
+import com.campusswap.utils.Result;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 

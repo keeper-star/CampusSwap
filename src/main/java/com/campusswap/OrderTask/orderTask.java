@@ -1,11 +1,17 @@
-package com.campusswap.OrderTask;
+package com.campusswap.ordertask;
 
 import cn.hutool.core.lang.UUID;
-import com.campusswap.Utils.TransactionAfterCommitUtil;
+import cn.hutool.json.JSONUtil;
+import com.campusswap.utils.TransactionAfterCommitUtil;
+import com.campusswap.vo.NotificationVo;
+import com.campusswap.websocket.ChatSocketHandler;
+import com.campusswap.entity.Notification;
 import com.campusswap.entity.TradeOrder;
 import com.campusswap.mapper.ItemMapper;
 import com.campusswap.mapper.TradeOrderMapper;
+import com.campusswap.service.INotificationService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -17,16 +23,15 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 
-import static com.campusswap.Utils.RedisConstants.*;
+import static com.campusswap.utils.RedisConstants.*;
+import static com.campusswap.utils.TransactionAfterCommitUtil.afterCommit;
 
 @Slf4j
 @Component
-public class orderTask {
+public class OrderTask {
 
     @Autowired
     private TradeOrderMapper tradeOrderMapper;
@@ -36,6 +41,12 @@ public class orderTask {
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
+
+    @Autowired
+    private INotificationService notificationService;
+
+    @Autowired
+    private ChatSocketHandler chatSocketHandler;
 
     private static final DefaultRedisScript<Long> unlockScript;
     static {
@@ -75,6 +86,34 @@ public class orderTask {
             log.info("超时自动取消订单数量: {}", count);
 
             cleaned(itemIds, sellerIds, buyerIds);
+
+            afterCommit(() -> {
+                List<Notification> notificationList = orders.stream().map(order -> {
+                    Notification notification = new Notification();
+                    notification.setUserId(order.getBuyerId());
+                    notification.setType("ORDER_CANCELLED");
+                    notification.setTitle("订单取消");
+                    notification.setContent("您的订单" + order.getOrderNo() + "已超时未支付，系统已取消");
+                    notification.setReadFlag(false);
+                    notification.setRefId(order.getId());
+                    notification.setCreatedAt(LocalDateTime.now());
+                    notification.setUpdatedAt(LocalDateTime.now());
+                    return notification;
+                }).toList();
+                notificationService.saveBatch(notificationList);
+                List<NotificationVo> notificationVoList = notificationList.stream().map(notification -> {
+                    NotificationVo notificationVo = new NotificationVo();
+                    BeanUtils.copyProperties(notification, notificationVo);
+                    return notificationVo;
+                }).toList();
+                for (int i = 0; i < notificationList.size(); i++) {
+                    Map<String, Object> frame = new HashMap<>();
+                    frame.put("type", "NOTIFICATION");
+                    frame.put("data", notificationVoList.get(i));
+                    chatSocketHandler.sendToUser(notificationList.get(i).getUserId(),
+                            JSONUtil.toJsonStr(frame));
+                }
+            });
         }finally {
             // 释放锁
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -127,6 +166,34 @@ public class orderTask {
             log.info("未确认收货自动取消订单数量: {}", count);
 
             cleaned(itemIds, sellerIds, buyerIds);
+
+            afterCommit(() -> {
+                List<Notification> notificationList = orders.stream().map(order -> {
+                    Notification notification = new Notification();
+                    notification.setUserId(order.getBuyerId());
+                    notification.setType("ORDER_CONFIRMED");
+                    notification.setTitle("订单确认");
+                    notification.setContent("您的订单" + order.getOrderNo() + "已超时未确认收货，系统已自动确认");
+                    notification.setReadFlag(false);
+                    notification.setRefId(order.getId());
+                    notification.setCreatedAt(LocalDateTime.now());
+                    notification.setUpdatedAt(LocalDateTime.now());
+                    return notification;
+                }).toList();
+                notificationService.saveBatch(notificationList);
+                List<NotificationVo> notificationVoList = notificationList.stream().map(notification -> {
+                    NotificationVo notificationVo = new NotificationVo();
+                    BeanUtils.copyProperties(notification, notificationVo);
+                    return notificationVo;
+                }).toList();
+                for (int i = 0; i < notificationList.size(); i++) {
+                    Map<String, Object> frame = new HashMap<>();
+                    frame.put("type", "NOTIFICATION");
+                    frame.put("data", notificationVoList.get(i));
+                    chatSocketHandler.sendToUser(notificationList.get(i).getUserId(),
+                            JSONUtil.toJsonStr(frame));
+                }
+            });
         }
         finally {
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -155,7 +222,7 @@ public class orderTask {
      * @param buyerIds
      */
     private void cleaned(List<Long> itemIds, List<Long> sellerIds, List<Long> buyerIds) {
-        TransactionAfterCommitUtil.afterCommit(() -> {
+        afterCommit(() -> {
             // 删除商品缓存
             itemIds.forEach(itemId -> {
                 stringRedisTemplate.delete(COMMODITY_KEY + itemId);

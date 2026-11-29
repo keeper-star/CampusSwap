@@ -1,7 +1,7 @@
 package com.campusswap.service;
 
-import com.campusswap.DTO.ItemDto;
-import com.campusswap.Utils.Result;
+import com.campusswap.dto.ItemDto;
+import com.campusswap.utils.Result;
 import com.campusswap.entity.Category;
 import com.baomidou.mybatisplus.extension.service.IService;
 

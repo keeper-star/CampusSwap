@@ -1,6 +1,6 @@
 package com.campusswap.mapper;
 
-import com.campusswap.VO.ConversationVo;
+import com.campusswap.vo.ConversationVo;
 import com.campusswap.entity.Conversation;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;

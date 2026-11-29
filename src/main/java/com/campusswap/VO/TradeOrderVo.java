@@ -1,4 +1,4 @@
-package com.campusswap.VO;
+package com.campusswap.vo;
 
 import java.math.BigDecimal;
 import lombok.Data;
