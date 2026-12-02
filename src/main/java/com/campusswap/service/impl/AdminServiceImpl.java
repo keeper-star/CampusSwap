@@ -6,6 +6,7 @@ import com.campusswap.dto.BanUserDto;
 import com.campusswap.dto.HandleReportDto;
 import com.campusswap.dto.UnbanUserDto;
 import com.campusswap.utils.BaseContext;
+import com.campusswap.utils.JwtUtil;
 import com.campusswap.utils.Result;
 import com.campusswap.utils.TransactionAfterCommitUtil;
 import com.campusswap.vo.AdminReportVo;
@@ -46,6 +47,7 @@ import java.util.concurrent.TimeUnit;
 import static com.campusswap.utils.RedisConstants.COMMODITY_KEY;
 import static com.campusswap.utils.RedisConstants.COMMODITY_TIME;
 import static com.campusswap.utils.RedisConstants.MY_COMMODITY_KEY;
+import static com.campusswap.utils.RedisConstants.USER_KEY;
 import static com.campusswap.utils.TransactionAfterCommitUtil.afterCommit;
 
 /**
@@ -77,6 +79,9 @@ public class AdminServiceImpl implements IAdminService {
 
     @Autowired
     private ChatSocketHandler chatSocketHandler;
+
+    @Autowired
+    private JwtUtil jwtUtil;
 
     /**
      * 校验当前登录用户是否为管理员
@@ -369,6 +374,19 @@ public class AdminServiceImpl implements IAdminService {
         target.setStatus("BANNED");
         userMapper.updateById(target);
         adminLogService.record("BAN_USER", "USER", id, dto.getReason() + (dto.getDurationDays() == null ? "" : ";天数:" + dto.getDurationDays()));
+        // 封禁生效后即时踢下线：撤销全部 JWT 白名单（旧 token 下次请求即 401）、
+        // 清掉仍存着 ACTIVE 的用户缓存、断开在线 WebSocket。事务提交后才执行，避免回滚却已踢人。
+        afterCommit(() -> {
+            jwtUtil.revokeUser(id);
+            stringRedisTemplate.delete(USER_KEY + id);
+            if (target.getNickname() != null) {
+                stringRedisTemplate.delete(USER_KEY + "nick:" + target.getNickname());
+            }
+            if (target.getStudentNo() != null) {
+                stringRedisTemplate.delete(USER_KEY + "no:" + target.getStudentNo());
+            }
+            chatSocketHandler.closeForUser(id);
+        });
         return Result.ok();
     }
 

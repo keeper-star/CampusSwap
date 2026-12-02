@@ -4,19 +4,18 @@
    - 统一返回体 { success, errorMsg, data, total }，success === true 视为成功
    - 分页接口 data 是数组，total 在顶层
    - 鉴权：Authorization: Bearer <token>
-   - 后端不可用时自动降级到 mock（可在个人中心关闭）
+   - 后端不可用时直接抛出错误由页面提示；不降级到演示数据
    ============================================================ */
 (function () {
   'use strict';
 
   var cfg = Object.assign(
-    { apiBase: '/api/v1', autoMock: true },
+    { apiBase: '/api/v1' },
     window.CAMPUSSWAP_CONFIG || {}
   );
 
   var TOKEN_KEY = 'cs_token';
   var USER_KEY = 'cs_user';
-  var MOCK_KEY = 'cs_mock_mode';
 
   function ApiError(code, message, status) {
     this.name = 'ApiError';
@@ -62,27 +61,12 @@
     clear: function () {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
+      // 清掉旧版本可能残留的演示模式标记，避免升级后仍显示演示横幅
+      localStorage.removeItem('cs_mock_mode');
     }
   };
 
-  /* ---------------- mock 模式 ---------------- */
-  var listeners = [];
-
-  function isMock() {
-    return localStorage.getItem(MOCK_KEY) === '1';
-  }
-
-  function setMock(on, reason) {
-    var changed = isMock() !== !!on;
-    localStorage.setItem(MOCK_KEY, on ? '1' : '0');
-    if (changed) {
-      listeners.forEach(function (fn) {
-        try { fn(!!on, reason || ''); } catch (e) { /* ignore */ }
-      });
-    }
-  }
-
-  function onMockChange(fn) { listeners.push(fn); }
+  /* 演示数据降级机制已移除：所有请求一律走真实后端 */
 
   function buildUrl(path, query) {
     var url = cfg.apiBase.replace(/\/$/, '') + path;
@@ -169,20 +153,8 @@
 
   /* ---------------- 对外统一入口 ---------------- */
   function api(method, path, opts) {
-    opts = opts || {};
-    // mock.js 缺失时不要停留在演示模式，否则会抛 "Cannot read properties of undefined"
-    if (isMock() && !window.CampusMock) setMock(false, '');
-    if (isMock()) {
-      return Promise.resolve(window.CampusMock.handle(method, path, opts));
-    }
-    return rawRequest(method, path, opts).catch(function (err) {
-      if (err instanceof ApiError) throw err;
-      if (cfg.autoMock && window.CampusMock && (err.network || err.name === 'AbortError')) {
-        setMock(true, '后端不可用，已切换到演示数据');
-        return window.CampusMock.handle(method, path, opts);
-      }
-      throw err;
-    });
+    // 生产不做演示数据降级：后端不可用时由调用方通过 errorText / toast 提示
+    return rawRequest(method, path, opts || {});
   }
 
   /* 登录态失效统一处理 */
@@ -203,9 +175,6 @@
     api: api,
     ApiError: ApiError,
     session: session,
-    isMock: isMock,
-    setMock: setMock,
-    onMockChange: onMockChange,
     handleAuthError: handleAuthError
   };
 })();

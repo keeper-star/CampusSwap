@@ -108,6 +108,21 @@ public class ChatSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    /** 强制断开指定用户的连接（封禁 / 踢下线），防止已撤销的 token 继续接收推送 */
+    public void closeForUser(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        WebSocketSession session = SESSIONS.remove(userId);
+        if (session != null && session.isOpen()) {
+            try {
+                session.close(new CloseStatus(1008, "account banned"));
+            } catch (IOException ignored) {
+                // 连接可能已被客户端断开，忽略
+            }
+        }
+    }
+
     /**
      * 从 WebSocketSession 中解析 userId
      * @param session

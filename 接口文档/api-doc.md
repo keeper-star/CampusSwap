@@ -2,7 +2,8 @@
 
 > 版本：v3.2（黑马点评风格统一模板）
 > 事实来源：后端 `src/main/java/com/campusswap/`（Controller 映射、DTO、VO、Entity、Service 实现、Mapper XML）与前端 `nginx-config/campusswap-frontend/assets/js/app.js`、`api.js` 实际读取的字段。
-> 覆盖：50 个接口，全部已实现（示例基于真实代码结构）；站内通知模块（第九节）已接入真实接口与 WebSocket 实时推送。
+> 覆盖：50 个接口，均有对应后端实现（示例基于真实代码结构）；站内通知模块（第九节）已接入真实接口与 WebSocket 实时推送。
+> 注意：「已实现」指接口存在且可调用，不代表行为无差异——附录 C 列出了已知的行为差异与待修项，联调 / 验收时请一并对照。
 
 ## 目录
 
@@ -42,8 +43,8 @@ Authorization: Bearer <token>
 ```
 
 - token 为 JWT（HMAC 签名，携带 `userId` 与 `jti`），签名密钥由环境变量 `JWT_SECRET` 注入（≥ 32 字节，不入库）。服务端验签后还需查 Redis 白名单 `login:jwt:<jti>` 确认未登出、未被封禁；白名单有效期 60 分钟，每次请求自动续期，JWT 的 `expire-days: 7` 仅为硬上限。登出或封禁会立即删除白名单使令牌失效。
-- 白名单（无需登录）：`/auth/register`、`/auth/login`、`/categories`、`/commodities`、`/commodities/{id}`、`/users/{userId}`。
-- `/user/me`、`/users/me/commodities`、`/users/me/favorites`、所有写操作与订单接口均需登录。
+- 匿名可调用的接口按「路径 + HTTP 方法」判定：`POST /auth/register`、`POST /auth/login`，以及 `GET /categories`、`GET /commodities`、`GET /commodities/{id}`、`GET /commodities/{id}/reviews`、`GET /users/{userId}`、`GET /users/{userId}/reviews`。**同一路径的写操作（如 `POST /commodities`、`PUT/DELETE /commodities/{id}`）一律需要登录**，未登录返回 HTTP 401。
+- `/user/me`、`/users/me/**`、`/users/me/commodities`、`/users/me/favorites`、所有写操作与订单接口均需登录。
 - `GET /commodities/{id}` 允许匿名；若携带 token，会额外返回当前用户的 `favorited`。
 
 ### 3. 统一响应结构
@@ -170,7 +171,7 @@ Body（`application/json`）：
 | --- | --- | --- | --- |
 | studentNo | string | 否 | 学号；与 nickname 至少填一项。前端把登录框输入同时填入该字段 |
 | nickname | string | 否 | 昵称；与 studentNo 至少填一项，任一匹配即可 |
-| passwordHash | string | 是 | 密码明文（后端与 `user.password_hash` 直接比对） |
+| passwordHash | string | 是 | 登录密码原文（字段名沿用历史命名）；后端用 BCrypt 与 `user.password_hash` 校验，不做明文比对 |
 
 **响应示例**
 
@@ -179,7 +180,7 @@ Body（`application/json`）：
   "success": true,
   "errorMsg": null,
   "data": {
-    "token": "3f2c9a7e4b1d4c0e8a6f5d3b2c1e0a9f",
+    "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwiZXhwIjoxNzY0MDAwMDAwMCwianRpIjoiOGY3YjFjMmQifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
     "id": 1,
     "studentNo": "2023010101",
     "nickname": "小满",
@@ -223,7 +224,9 @@ Body（`application/json`）：
 **备注**
 
 - 先查 Redis（`login:user:nick:<昵称>`、`login:user:no:<学号>`），未命中再查 `user` 表。
-- 密码为明文比对，未使用 BCrypt 校验。
+- 密码使用 BCrypt 校验：注册时即以 BCrypt 哈希写入 `password_hash`；历史上遗留的明文账号在首次成功登录时会透明升级为 BCrypt。
+- 密码校验通过后，会**以数据库记录为准**检查 `status`：`BANNED` / `DELETED` 拒绝登录（Redis 用户缓存可能仍是封禁前的 `ACTIVE`，不能用缓存判断）。封禁时后端还会撤销该用户全部 JWT 白名单并断开在线 WebSocket，实现即时下线。
+- 响应中的 `token` 为 JWT 三段式字符串（`header.payload.signature`）；payload 里的 `jti` 是 32 位 hex，仅作为白名单键名，**不是登录 token 本身**。上文示例为结构示意，非有效签名。
 
 ### 1.2 用户注册
 
@@ -244,7 +247,7 @@ Body（`application/json`）：
 | studentNo | string | 是 | 学号，全局唯一；前端作为「用户名」 |
 | nickname | string | 是 | 昵称，全局唯一 |
 | phone | string | 否 | 手机号 |
-| passwordHash | string | 是 | 密码明文，原样入库 |
+| passwordHash | string | 是 | 注册密码原文；后端用 BCrypt 加密后写入 `password_hash`，不会明文入库 |
 | campus | string | 否 | 校区 |
 
 **响应示例**
@@ -254,7 +257,7 @@ Body（`application/json`）：
   "success": true,
   "errorMsg": null,
   "data": {
-    "token": "9b1d2f7a5e6c4a3b8d0f1e2c3b4a5968",
+    "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxNSIsImV4cCI6MTc2NDAwMDAwMDAsImp0aSI6IjliMWQyZjdhNWU2YzRhM2I4In0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
     "id": 15,
     "studentNo": "2023010115",
     "nickname": "新同学",
@@ -3210,7 +3213,7 @@ Body（`application/json`）：
 **备注**
 
 - 举报后商品 `report_count + 1`。
-- 前端管理页占位数据中的 `type`、`target`、`reason`、`time` 分别对应 `targetType`、`targetTitle`、`reasonType`、`createdAt`。
+- 举报记录的真实字段为 `targetType` / `targetTitle` / `reasonType` / `createdAt`（旧版前端占位页曾写作 `type` / `target` / `reason` / `time`，该占位页已移除）。
 
 ### 7.2 我的举报记录
 
@@ -3286,6 +3289,8 @@ Query：
 ## 八、管理模块（7 个）
 
 > `AdminController` 已实现 7 个接口（待审核商品、审核商品、举报处理队列、处理举报、用户列表、封禁用户、解封用户），统一要求 `role = ADMIN` 或 `SUPER_ADMIN`，否则返回 `success:false`、`errorMsg = 无权限访问`。以下请求参数与响应字段均来自真实代码。
+
+> 前端管理页 `#/admin` 已接入本节全部 7 个接口，分「商品审核 / 举报处理 / 用户管理」三个 Tab，分页统一传 `page` + `size`，读 `data`（数组）与顶层 `total`。由于登录态与 `/user/me` 均不返回 `role`，个人中心的「管理后台」入口由前端试探调用 `GET /admin/commodities/pending?page=1&size=1` 判定：返回 `无权限访问` 则不显示入口，结果按 token 缓存在 `sessionStorage`。管理员直接访问 `#/admin` 时由页面兜底展示「无权限访问」。管理页对学号做脱敏展示，不呈现手机号明文；`TAKE_DOWN` / `BAN` 选项按 `targetType` 收敛，避免出现「操作成功但无联动」。
 
 ### 8.1 待审核商品队列
 
@@ -3494,13 +3499,17 @@ Query：
 | data[].reporterNickname | string | 举报人昵称 |
 | data[].targetType | string | 目标类型 |
 | data[].targetId | integer | 目标 ID |
-| data[].targetTitle | string | 目标标题/昵称（前端管理页 `target`） |
-| data[].reasonType | string | 举报原因（前端管理页 `reason`） |
+| data[].targetTitle | string | 目标标题/昵称（前端管理页直接读取，无 `target` 别名） |
+| data[].reasonType | string | 举报原因（前端管理页直接读取，无 `reason` 别名） |
 | data[].description | string | 补充说明 |
-| data[].evidenceUrls | string[] | 证据图 |
+| data[].evidenceUrls | string[] | 证据图；VO 中已是 List\<String\>，前端同时兼容 JSON 字符串 |
 | data[].status | string | 处理状态 |
-| data[].createdAt | string | 举报时间（前端管理页 `time`） |
+| data[].handleAction | string | 处置动作；`PENDING` 记录为 `null`。`AdminReportVo` 实际有此字段 |
+| data[].handleNote | string | 处理备注；`PENDING` 记录为 `null`。`AdminReportVo` 实际有此字段 |
+| data[].createdAt | string | 举报时间（前端管理页直接读取，无 `time` 别名） |
 | total | integer | 举报总数 |
+
+> `AdminReportVo` 未定义 `handledAt`，虽然 `ReportMapper.xml` 查询了 `handled_at`，响应里不会返回处理时间；前端已处理记录只展示处置动作与备注。
 
 **失败情况**
 
@@ -3664,7 +3673,7 @@ Query：
 
 **备注**
 
-- 手机号等敏感字段仅管理端可见。
+- 手机号等敏感字段仅管理端可见；前端管理页不渲染手机号，学号按 `前 3 位 + **** + 后 2 位` 脱敏展示（后端响应仍为明文，接口调用方需自行保护）。
 
 ### 8.6 封禁用户
 
@@ -3695,7 +3704,7 @@ Body（`application/json`）：
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
 | reason | string | 是 | 封禁原因 |
-| durationDays | integer | 否 | 封禁天数；不传表示永久 |
+| durationDays | integer | 否 | 仅拼入审计日志 detail，无业务效果：不实现到期自动解封，无论是否传入都是永久封禁，只能调 8.7 手动解封。前端管理页不传此字段 |
 
 **响应示例**
 

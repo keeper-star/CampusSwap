@@ -17,3 +17,25 @@ application-local.yaml
 target/
 logs/
 *.log
+*.pid
+nginx-config/nginx.exe
+nginx-config/temp/
+
+# IDE / 编辑器（已跟踪的需用 git rm --cached 取消跟踪后才生效）
+.idea/
+src/.idea/
+*.iml
+
+# 截图、分享归档、旧版文档与种子素材
+.screenshots/
+.trae-html-share-packages/
+*.zip
+接口文档/*.docx
+images/
+
+# 密钥 / 证书（任何环境都不要入库）
+*.jks
+*.pem
+*.key
+*.p12
+id_rsa

@@ -5,8 +5,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import java.time.LocalDateTime;
 import java.io.Serializable;
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
@@ -23,31 +22,31 @@ import lombok.experimental.Accessors;
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
 @TableName("sensitive_word")
-@ApiModel(value="SensitiveWord对象", description="敏感词库")
+@Schema(name = "SensitiveWord对象", description = "敏感词库")
 public class SensitiveWord implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    @ApiModelProperty(value = "主键")
+    @Schema(description = "主键")
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
-    @ApiModelProperty(value = "敏感词")
+    @Schema(description = "敏感词")
     private String word;
 
-    @ApiModelProperty(value = "分类：PROHIBITED/AD/ABUSE/OTHER")
+    @Schema(description = "分类：PROHIBITED/AD/ABUSE/OTHER")
     private String category;
 
-    @ApiModelProperty(value = "是否启用：0 否 1 是")
+    @Schema(description = "是否启用：0 否 1 是")
     private Boolean enabled;
 
-    @ApiModelProperty(value = "逻辑删除：0 正常 1 已删除")
+    @Schema(description = "逻辑删除：0 正常 1 已删除")
     private Boolean deleted;
 
-    @ApiModelProperty(value = "创建时间")
+    @Schema(description = "创建时间")
     private LocalDateTime createdAt;
 
-    @ApiModelProperty(value = "更新时间")
+    @Schema(description = "更新时间")
     private LocalDateTime updatedAt;
 
 

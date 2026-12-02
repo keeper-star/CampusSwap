@@ -2,7 +2,7 @@ package com.campusswap.dto;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
-import io.swagger.annotations.ApiModel;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
@@ -20,7 +20,7 @@ import java.io.Serializable;
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
 @TableName("item")
-@ApiModel(value="Item对象", description="商品")
+@Schema(name = "Item对象", description = "商品")
 public class ItemDto implements Serializable {
 
     private String keyword;

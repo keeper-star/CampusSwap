@@ -44,11 +44,7 @@
     </div>
   </header>
 
-  <div class="mock-banner hidden" id="mockBanner">
-    <span class="dot"></span>
-    <span>演示数据模式：未检测到后端服务，当前使用本地 mock 数据。</span>
-    <button class="link-btn" id="mockRetry" type="button">重试连接后端</button>
-  </div>
+  <!-- 演示数据模式横幅已移除：生产不降级到 mock，接口失败由页面直接提示 -->
 
   <main id="app" class="app" aria-live="polite"></main>
 
@@ -65,13 +61,9 @@
 
   <script>
     // 唯一需要按环境调整的前端配置：API 基地址（nginx 会把 /api 反代到后端）
-    window.CAMPUSSWAP_CONFIG = {
-      apiBase: '/api/v1',
-      // mock.js 已移除：不再自动降级到演示数据，接口失败时直接提示
-      autoMock: false
-    };
+    window.CAMPUSSWAP_CONFIG = { apiBase: '/api/v1' };
   </script>
-  <script src="assets/js/api.js?v=20261123b"></script>
-  <script src="assets/js/app.js?v=20261128c"></script>
+  <script src="assets/js/api.js?v=20261129b"></script>
+  <script src="assets/js/app.js?v=20261129b"></script>
 </body>
 </html>

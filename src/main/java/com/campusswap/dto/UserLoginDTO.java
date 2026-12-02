@@ -1,19 +1,19 @@
 package com.campusswap.dto;
 
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 
 @Data
 public class UserLoginDTO {
 
-   @ApiModelProperty(value = "学号，全局唯一；对外脱敏展示")
+   @Schema(description = "学号，全局唯一；对外脱敏展示")
    private String studentNo;
 
-   @ApiModelProperty(value = "昵称，唯一，需通过敏感词校验")
+   @Schema(description = "昵称，唯一，需通过敏感词校验")
    private String nickname;
 
-   @ApiModelProperty(value = "用户哈希后的密码")
+   @Schema(description = "用户哈希后的密码")
    private String passwordHash;
 
 }

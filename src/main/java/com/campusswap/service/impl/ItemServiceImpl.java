@@ -218,6 +218,11 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
     @Transactional
     @Override
     public Result publishCommodity(ItemPublishDto itemPublishDto) {
+        // 纵深防御：即使拦截器规则被绕过，也不允许匿名写入 seller_id 为 null 的脏数据
+        Long userId = BaseContext.getUserId();
+        if (userId == null) {
+            return Result.fail("请先登录");
+        }
         List<String> images = itemPublishDto.getImages();
         if (images == null || images.isEmpty()) {
             return Result.fail("至少上传一张图片");
@@ -227,7 +232,6 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
             return Result.fail("请上传商品封面");
         }
         // 保存商品信息
-        Long userId = BaseContext.getUserId();
         String userName = itemMapper.getUserNameByUserId(userId);
         String categoryId = itemPublishDto.getCategoryId();
         if (categoryId == null || categoryId.trim().isEmpty()) {
@@ -304,12 +308,15 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
     @Override
     public Result updateCommodity(Long id, ItemPublishDto itemPublishDto) {
         Long userId = BaseContext.getUserId();
+        if (userId == null) {
+            return Result.fail("请先登录");
+        }
         Item item = this.getById(id);
         // 校验商品是否存在
         if (item == null) {
             return Result.fail("商品不存在");
         }
-        if(!item.getSellerId().equals(userId)){
+        if (!Objects.equals(item.getSellerId(), userId)) {
             return Result.fail("无权限更新");
         }
         // 校验前置：任何校验失败都不得产生写入或删除旧图
@@ -366,12 +373,15 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
     @Override
     public Result updateCommodityStatus(Long id, String status) {
         Long userId = BaseContext.getUserId();
+        if (userId == null) {
+            return Result.fail("请先登录");
+        }
         // 校验商品是否存在
         Item item = this.getById(id);
         if (item == null) {
             return Result.fail("商品不存在");
         }
-        if(!item.getSellerId().equals(userId)){
+        if (!Objects.equals(item.getSellerId(), userId)) {
             return Result.fail("无权限更新状态");
         }
         // 校验状态值
@@ -405,6 +415,9 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
             return Result.fail("商品ID不能为空");
         }
         Long userId = BaseContext.getUserId();
+        if (userId == null) {
+            return Result.fail("请先登录");
+        }
         Item item = this.lambdaQuery()
                 .eq(Item::getId, id)
                 .eq(Item::getDeleted, false)
@@ -412,7 +425,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         if (item == null) {
             return Result.fail("商品不存在");
         }
-        if(!item.getSellerId().equals(userId)){
+        if (!Objects.equals(item.getSellerId(), userId)) {
             return Result.fail("无权限删除");
         }
         List<String> imageUrls = itemImageMapper.selectList(

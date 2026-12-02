@@ -177,6 +177,30 @@
   /* ---------------- 会话与顶栏 ---------------- */
   function currentUser() { return CS.session.user; }
 
+  /* 管理入口可见性：登录态与 /user/me 都不返回 role，只能试探调用一次 /admin 接口。
+     结果按 token 尾缀缓存在 sessionStorage，切换账号 / 重新登录会自动失效；
+     网络异常不写缓存，下次进入个人中心会重试。 */
+  var ADMIN_PROBE_KEY = 'cs_admin_probe';
+  function probeAdmin() {
+    if (!CS.session.isLoggedIn()) return Promise.resolve(false);
+    var stamp = CS.session.token.slice(-12);
+    var cached = '';
+    try { cached = sessionStorage.getItem(ADMIN_PROBE_KEY) || ''; } catch (e) { /* 隐私模式忽略 */ }
+    if (cached.indexOf(stamp + ':') === 0) return Promise.resolve(cached === stamp + ':1');
+
+    return CS.api('GET', '/admin/commodities/pending', { query: { page: 1, size: 1 } }).then(function () {
+      try { sessionStorage.setItem(ADMIN_PROBE_KEY, stamp + ':1'); } catch (e) {}
+      return true;
+    }).catch(function (err) {
+      if (err && (err.code === 401 || err.status === 401)) { CS.handleAuthError(err); return false; }
+      if (err && err.message === '无权限访问') {
+        try { sessionStorage.setItem(ADMIN_PROBE_KEY, stamp + ':0'); } catch (e) {}
+        return false;
+      }
+      return false; // 后端不可用等异常：不缓存，避免把管理员误判成普通用户
+    });
+  }
+
   /* 顶栏「消息」上的未读总数：所有会话 unread 之和 */
   var unreadTotal = 0;
   var unreadRefreshSeq = 0;
@@ -259,13 +283,6 @@
     if (nameEl) nameEl.textContent = user ? (user.nickname || user.username) : '登录';
     var chip = $('#navUser');
     if (chip) chip.setAttribute('href', user ? '#/me' : '#/login');
-    updateMockBanner();
-  }
-
-  function updateMockBanner() {
-    var banner = document.getElementById('mockBanner');
-    if (!banner) return;
-    banner.classList.toggle('hidden', !CS.isMock());
   }
 
   /* ---------------- 路由 ---------------- */
@@ -282,7 +299,7 @@
     { re: /^\/me\/?$/, view: viewMe, nav: 'me', auth: true },
     { re: /^\/favorites\/?$/, view: viewFavorites, nav: 'favorites', auth: true },
     { re: /^\/login\/?$/, view: viewLogin, nav: '' },
-    { re: /^\/admin\/?$/, view: viewAdmin, nav: '' }
+    { re: /^\/admin\/?$/, view: viewAdmin, nav: '', auth: true }
   ];
 
   function parseHash() {
@@ -830,7 +847,7 @@
             '</div>' +
             '<div class="field"><label>图片<span class="req">*</span></label>' +
               '<div class="uploader" id="uploader">' + thumbs + '</div>' +
-              '<p class="hint">支持 jpg / jpeg / png / webp，第一张为封面。' + (CS.isMock() ? '演示模式下上传会生成占位图。' : '') + '</p>' +
+              '<p class="hint">支持 jpg / jpeg / png / webp，第一张为封面。</p>' +
               '<input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" multiple hidden />' +
             '</div>' +
             '<div class="form-actions">' +
@@ -944,17 +961,6 @@
       placeholder.className = 'upload-tile loading';
       var up = $('#uploader');
       up.insertBefore(placeholder, $('#addImage'));
-
-      if (CS.isMock()) {
-        // 演示模式：本地读取为 dataURL，避免依赖后端上传接口
-        var reader = new FileReader();
-        reader.onload = function () {
-          model.images.push(reader.result);
-          paint();
-        };
-        reader.readAsDataURL(file);
-        return;
-      }
 
       var fd = new FormData();
       fd.append('file', file);
@@ -1984,18 +1990,19 @@
 
     Promise.all([
       CS.api('GET', '/user/me'),
-      cached && cached.id ? CS.api('GET', '/users/' + encodeURIComponent(cached.id)).catch(function () { return null; }) : Promise.resolve(null)
+      cached && cached.id ? CS.api('GET', '/users/' + encodeURIComponent(cached.id)).catch(function () { return null; }) : Promise.resolve(null),
+      probeAdmin()
     ]).then(function (res) {
       var me = CS.session.setUser(res[0]) || res[0];
       updateChrome('me');
       var pub = res[1] || {};
-      paint(me, pub);
+      paint(me, pub, res[2]);
     }).catch(function (err) {
       if (CS.handleAuthError(err)) return;
       root.innerHTML = emptyHTML('🔌', '资料加载失败', errorText(err), '#/home', '回首页');
     });
 
-    function paint(me, pub) {
+    function paint(me, pub, isAdmin) {
       var avatarUrl = me.avatar || me.avatarUrl || '';
       root.innerHTML =
         '<div class="page-head"><div><h1>个人中心</h1><p>资料越完整，交易时对方越放心。</p></div>' +
@@ -2018,7 +2025,7 @@
               '<a class="profile-link" href="#/messages">消息<span class="arrow">›</span></a>' +
               '<a class="profile-link" href="#/notifications">站内通知<span class="arrow">›</span></a>' +
               '<a class="profile-link" href="#/reports">我的举报<span class="arrow">›</span></a>' +
-              '<a class="profile-link" href="#/admin">管理后台（P1）<span class="arrow">›</span></a>' +
+              (isAdmin ? '<a class="profile-link" href="#/admin">管理后台<span class="arrow">›</span></a>' : '') +
             '</div>' +
           '</div>' +
 
@@ -2188,9 +2195,7 @@
             '<div class="field"><label>密码</label><input class="input" id="lPassword" type="password" placeholder="8-32 位密码" autocomplete="current-password" /></div>' +
             '<button class="btn btn-primary btn-block btn-lg" type="submit">登录</button>' +
           '</form>' +
-          '<div class="auth-hint">' + (CS.isMock()
-            ? '当前为演示模式：任意已存在的用户名（如 <b>linxiaoman</b>）配任意 8 位以上密码即可登录。'
-            : '未注册？切换到「注册」，30 秒创建账号。') + '</div>';
+          '<div class="auth-hint">未注册？切换到「注册」，30 秒创建账号。</div>';
         $('#loginForm').addEventListener('submit', function (e) {
           e.preventDefault();
           var account = $('#lAccount').value.trim();
@@ -2256,50 +2261,278 @@
     paintForm();
   }
 
-  /* ---------------- 管理后台占位 ---------------- */
-  function viewAdmin(root) {
-    // 静态示例数据撑住样式；/admin 系列接口已实现，本页尚未接入真实请求
-    var pending = [
-      { title: 'iPad 第 9 代 64G WiFi 深空灰', categoryId: '数码电子', price: 2199, sellerId: 'u_1002' },
-      { title: '斯伯丁篮球 7 号 室内外通用', categoryId: '运动户外', price: 88, sellerId: 'u_1017' },
-      { title: '考研数学全套真题（2020-2025）', categoryId: '图书教材', price: 45, sellerId: 'u_1043' },
-      { title: '宿舍小冰箱 45L 静音款', categoryId: '宿舍家居', price: 260, sellerId: 'u_1055' }
-    ];
-    var reports = [
-      { id: 'r1', type: '商品', target: '「代写课程论文」', reason: '违禁内容', time: '2 小时前' },
-      { id: 'r2', type: '用户', target: '匿名用户 u_1099', reason: '辱骂骚扰', time: '5 小时前' },
-      { id: 'r3', type: '商品', target: '「AirPods 4 全新」', reason: '疑似虚假描述', time: '昨天' }
-    ];
+  /* ---------------- 管理后台（接入 /admin 真实接口，契约见接口文档第八节） ---------------- */
+  var ADMIN_TABS = [
+    ['pending', '商品审核', '/admin/commodities/pending'],
+    ['reports', '举报处理', '/admin/reports'],
+    ['users', '用户管理', '/admin/users']
+  ];
+  var ADMIN_SIZE = 10;
+  var USER_STATUS = {
+    ACTIVE: ['正常', 'pill-done'],
+    LIMITED: ['受限', 'pill-pending'],
+    MUTED: ['禁言', 'pill-ship'],
+    BANNED: ['已封禁', 'pill-reject'],
+    DELETED: ['已注销', 'pill-cancel']
+  };
+  var USER_ROLE = { STUDENT: '学生', ADMIN: '管理员', SUPER_ADMIN: '超级管理员' };
+  var HANDLE_ACTIONS = [
+    ['NONE', '仅记录', '标记已受理，不联动业务'],
+    ['WARN', '警告', '记录警告，不联动业务'],
+    ['TAKE_DOWN', '下架商品', '仅对商品类举报生效：置为已下架'],
+    ['MUTE', '禁言', '记录禁言处置，当前不联动业务'],
+    ['BAN', '封禁用户', '仅对用户类举报生效：置为已封禁']
+  ];
+  var adminDraft = { id: '', action: 'NONE', targetType: '' };
+  var adminBusy = false;
 
-    root.innerHTML =
-      '<div class="page-head"><div><h1>管理后台</h1><p>商品审核、举报处理与用户封禁接口已实现（见接口文档第八节）。</p></div>' +
-        '<span class="pill pill-pending">静态示例</span></div>' +
-      '<div class="mock-banner" style="margin:0 0 18px;max-width:none"><span class="dot"></span>' +
-        '<span>本页仅展示交互样式，数据为本地示例；/admin 系列接口已在后端实现，本页尚未接入真实数据。</span></div>' +
-      '<div class="admin-grid">' +
-        '<div class="admin-card"><h3>商品审核队列</h3><div class="sub">当前策略：先发后审 + 敏感词拦截</div>' +
-          pending.map(function (c) {
-            return '<div class="admin-row"><div class="grow"><div class="t">' + esc(c.title) + '</div>' +
-              '<div class="s">' + esc(c.categoryId) + ' · ¥' + money(c.price) + ' · ' + esc(c.sellerId) + '</div></div>' +
-              '<button class="btn btn-ghost btn-sm" disabled title="静态示例页，尚未接入接口">下架</button>' +
-              '<button class="btn btn-soft btn-sm" disabled title="静态示例页，尚未接入接口">通过</button></div>';
-          }).join('') +
-        '</div>' +
-        '<div class="admin-card"><h3>举报处理</h3><div class="sub">目标：24h 首响，72h 结案</div>' +
-          reports.map(function (r) {
-            return '<div class="admin-row"><div class="grow"><div class="t">' + esc(r.target) + '</div>' +
-              '<div class="s">' + esc(r.type) + ' · ' + esc(r.reason) + ' · ' + esc(r.time) + '</div></div>' +
-              '<button class="btn btn-ghost btn-sm" disabled title="静态示例页，尚未接入接口">驳回</button>' +
-              '<button class="btn btn-soft btn-sm" disabled title="静态示例页，尚未接入接口">处置</button></div>';
-          }).join('') +
+  /* 管理端接口会返回学号、手机号明文；页面侧做脱敏，不展示手机号 */
+  function maskStudentNo(v) {
+    var s = String(v == null ? '' : v);
+    if (!s) return '—';
+    if (s.length <= 5) return s.slice(0, 1) + '****';
+    return s.slice(0, 3) + '****' + s.slice(-2);
+  }
+
+  function adminTabHash(tab) {
+    return tab === 'pending' ? '#/admin' : '#/admin?tab=' + tab;
+  }
+
+  /* 分页 / 筛选：保留当前 tab 下的其它查询参数 */
+  function adminHash(patch) {
+    var q = Object.assign({}, parseHash().query || {}, patch || {});
+    var usp = new URLSearchParams();
+    Object.keys(q).forEach(function (k) {
+      var v = q[k];
+      if (v === '' || v === null || v === undefined) return;
+      if (k === 'page' && Number(v) === 1) return;
+      if (k === 'tab' && v === 'pending') return;
+      usp.append(k, v);
+    });
+    var qs = usp.toString();
+    return '#/admin' + (qs ? '?' + qs : '');
+  }
+
+  /* 后端 TAKE_DOWN / BAN 只在 targetType 匹配时才联动，前端先收敛选项避免「成功但没效果」 */
+  function adminActionsFor(targetType) {
+    return HANDLE_ACTIONS.filter(function (a) {
+      if (a[0] === 'TAKE_DOWN') return targetType === 'ITEM';
+      if (a[0] === 'BAN') return targetType === 'USER';
+      return true;
+    });
+  }
+
+  function adminPost(path, body, okMsg) {
+    if (adminBusy) return;
+    adminBusy = true;
+    return CS.api('POST', path, { body: body }).then(function () {
+      adminBusy = false;
+      closeModal();
+      toast(okMsg, 'ok');
+      render();
+    }).catch(function (err) {
+      adminBusy = false;
+      if (CS.handleAuthError(err)) return;
+      toast(errorText(err), 'err');
+    });
+  }
+
+  function adminPendingItemHTML(it) {
+    var id = itemId(it);
+    return '<div class="row-item">' +
+      '<a class="row-thumb' + (it.coverUrl ? '' : ' no-img') + '" href="#/item/' + esc(id) + '">' +
+        (it.coverUrl ? '<img src="' + esc(it.coverUrl) + '" alt="" onerror="this.remove()">' : '') +
+      '</a>' +
+      '<div class="row-main">' +
+        '<h3><a href="#/item/' + esc(id) + '">' + esc(it.title || '未命名商品') + '</a></h3>' +
+        '<div class="meta">' +
+          '<span class="pill pill-pending">待审核</span>' +
+          '<span class="price" style="font-size:14px">¥' + money(it.price) + '</span>' +
+          '<span>' + esc(it.categoryName || '未分类') + '</span>' +
+          '<span>卖家 ' + esc(it.sellerNickname || ('#' + it.sellerId)) + '</span>' +
+          (it.reportCount ? '<span>被举报 ' + esc(it.reportCount) + ' 次</span>' : '') +
+          '<span>' + dateTime(it.createdAt) + '</span>' +
         '</div>' +
       '</div>' +
-      '<div class="form-card" style="margin-top:20px">' +
-        '<h3 style="font-size:15px;margin-bottom:8px">页面状态说明</h3>' +
-        '<p class="small muted" style="line-height:1.9">' +
-          '接口契约共 50 个接口，后端已全部实现（举报见第七节、管理员审核与封禁见第八节、站内通知见第九节）。' +
-          '本页为交互样式示例，尚未接入 /admin 真实数据，按钮暂不可用。</p>' +
-      '</div>';
+      '<div class="row-actions">' +
+        '<a class="btn btn-ghost btn-sm" href="#/item/' + esc(id) + '">查看</a>' +
+        '<button class="btn btn-primary btn-sm" type="button" data-action="admin-audit-approve" data-id="' + esc(id) + '">通过</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-action="admin-audit-reject" data-id="' + esc(id) + '" data-title="' + esc(it.title || '') + '">驳回</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function adminReportHTML(r) {
+    var st = REPORT_STATUS[r.status] || [r.status || '待处理', 'pill-cancel'];
+    var evidence = reportEvidenceOf(r.evidenceUrls);
+    return '<article class="report-card">' +
+      '<div class="report-head">' +
+        '<span class="pill ' + st[1] + '">' + st[0] + '</span>' +
+        '<span class="report-reason">' + esc(REPORT_REASON_TEXT[r.reasonType] || r.reasonType || '其他问题') + '</span>' +
+        '<span class="small muted">' + esc(REPORT_TARGET[r.targetType] || '内容') + ' · #' + esc(r.id) + ' · ' + dateTime(r.createdAt) + '</span>' +
+      '</div>' +
+      '<h3>' + esc(r.targetTitle || ('目标 #' + r.targetId)) + '</h3>' +
+      (r.description ? '<p class="report-desc">' + esc(r.description) + '</p>' : '') +
+      (evidence.length
+        ? '<div class="report-evidence">' + evidence.map(function (u) {
+            return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt=""></a>';
+          }).join('') + '</div>'
+        : '') +
+      '<p class="small muted" style="margin-top:10px">举报人：' + esc(r.reporterNickname || ('#' + r.reporterId)) +
+        ' · 目标 ID ' + esc(r.targetId) + '</p>' +
+      (r.status !== 'PENDING'
+        ? '<div class="report-result">处置：' + esc(REPORT_ACTION[r.handleAction] || r.handleAction || '无') +
+            (r.handleNote ? ' · ' + esc(r.handleNote) : '') + '</div>'
+        : '<div class="row-actions" style="margin-top:12px">' +
+            '<button class="btn btn-primary btn-sm" type="button" data-action="admin-report-accept" data-id="' + esc(r.id) +
+              '" data-target="' + esc(r.targetType) + '" data-title="' + esc(r.targetTitle || '') + '">受理</button>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-action="admin-report-reject" data-id="' + esc(r.id) +
+              '" data-title="' + esc(r.targetTitle || '') + '">驳回</button>' +
+          '</div>') +
+    '</article>';
+  }
+
+  function adminUserHTML(u) {
+    var st = USER_STATUS[u.status] || [u.status || '未知', 'pill-cancel'];
+    var isAdmin = u.role === 'ADMIN' || u.role === 'SUPER_ADMIN';
+    return '<div class="row-item">' +
+      '<div class="row-thumb" style="display:grid;place-items:center">' +
+        avatarHTML({ nickname: u.nickname, avatar: u.avatarUrl }, 'lg') + '</div>' +
+      '<div class="row-main">' +
+        '<h3>' + esc(u.nickname || '未命名用户') +
+          (u.identityVerified ? ' <span class="small muted">已认证</span>' : '') + '</h3>' +
+        '<div class="meta">' +
+          '<span class="pill ' + st[1] + '">' + st[0] + '</span>' +
+          '<span>' + esc(USER_ROLE[u.role] || u.role || '学生') + '</span>' +
+          '<span>学号 ' + esc(maskStudentNo(u.studentNo)) + '</span>' +
+          '<span>信用 ' + (u.creditScore == null ? '—' : esc(u.creditScore)) + '</span>' +
+          '<span>' + esc(u.campus || '未填校区') + '</span>' +
+          '<span>' + dateTime(u.createdAt) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="row-actions">' +
+        (u.status === 'BANNED'
+          ? '<button class="btn btn-soft btn-sm" type="button" data-action="admin-unban" data-id="' + esc(u.id) +
+              '" data-title="' + esc(u.nickname || '') + '">解封</button>'
+          : isAdmin
+            ? '<span class="small muted">管理员不可封禁</span>'
+            : '<button class="btn btn-danger btn-sm" type="button" data-action="admin-ban" data-id="' + esc(u.id) +
+                '" data-title="' + esc(u.nickname || '') + '">封禁</button>') +
+      '</div>' +
+    '</div>';
+  }
+
+  function viewAdmin(root, ctx) {
+    var q = ctx.query || {};
+    var tab = q.tab || 'pending';
+    var found = ADMIN_TABS.filter(function (t) { return t[0] === tab; })[0];
+    if (!found) { tab = 'pending'; found = ADMIN_TABS[0]; }
+    var page = parseInt(q.page, 10) || 1;
+    var reportStatus = q.status || 'PENDING';
+    var userStatus = q.status || '';
+    var keyword = q.keyword || '';
+
+    var filterHTML = '';
+    if (tab === 'reports') {
+      filterHTML = '<div class="form-card" style="padding:14px 18px;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
+        '<label class="small muted" for="adminReportStatus">处理状态</label>' +
+        '<select class="input" id="adminReportStatus" style="width:auto;min-width:140px">' +
+          [['PENDING', '待处理'], ['ACCEPTED', '已受理'], ['REJECTED', '已驳回']].map(function (o) {
+            return '<option value="' + o[0] + '"' + (reportStatus === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+          }).join('') +
+        '</select><span class="small muted">按提交时间升序，最早未处理的排在最前</span></div>';
+    } else if (tab === 'users') {
+      filterHTML = '<form id="adminUserFilter" class="form-card" style="padding:14px 18px;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
+        '<input class="input" id="adminKeyword" maxlength="30" placeholder="昵称或学号" value="' + esc(keyword) + '" style="max-width:220px">' +
+        '<select class="input" id="adminUserStatus" style="width:auto;min-width:130px">' +
+          [['', '全部状态'], ['ACTIVE', '正常'], ['LIMITED', '受限'], ['MUTED', '禁言'], ['BANNED', '已封禁']].map(function (o) {
+            return '<option value="' + o[0] + '"' + (userStatus === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+          }).join('') +
+        '</select>' +
+        '<button class="btn btn-soft btn-sm" type="submit">搜索</button>' +
+        (keyword || userStatus ? '<a class="btn btn-ghost btn-sm" href="#/admin?tab=users">清空</a>' : '') +
+        '<span class="small muted">学号已脱敏展示，手机号不在页面呈现</span></form>';
+    }
+
+    root.innerHTML =
+      '<div class="page-head"><div><h1>管理后台</h1>' +
+        '<p>商品审核、举报处理与用户管理，均来自 /admin 真实接口。</p></div>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-action="admin-refresh">刷新</button></div>' +
+      '<div class="tabs">' + ADMIN_TABS.map(function (t) {
+        return '<a class="tab ' + (tab === t[0] ? 'active' : '') + '" style="text-decoration:none" href="' +
+          adminTabHash(t[0]) + '">' + t[1] + '</a>';
+      }).join('') + '</div>' +
+      filterHTML +
+      '<div id="adminSummary" class="small muted" style="margin-bottom:12px">加载中…</div>' +
+      '<div id="adminList"><div class="skeleton" style="height:104px;margin-bottom:10px"></div>' +
+        '<div class="skeleton" style="height:104px;margin-bottom:10px"></div>' +
+        '<div class="skeleton" style="height:104px"></div></div>';
+
+    var userForm = $('#adminUserFilter');
+    if (userForm) userForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var kw = $('#adminKeyword');
+      location.hash = adminHash({ tab: 'users', keyword: kw ? kw.value.trim() : '', status: $('#adminUserStatus').value, page: 1 });
+    });
+    var userSel = $('#adminUserStatus');
+    if (userSel) userSel.addEventListener('change', function () {
+      var kw = $('#adminKeyword');
+      location.hash = adminHash({ tab: 'users', keyword: kw ? kw.value.trim() : '', status: userSel.value, page: 1 });
+    });
+    var reportSel = $('#adminReportStatus');
+    if (reportSel) reportSel.addEventListener('change', function () {
+      location.hash = adminHash({ tab: 'reports', status: reportSel.value, page: 1 });
+    });
+
+    /* 后端三个分页 GET 都要求 page + size（不是 pageSize），漏传会 400 */
+    var query = { page: page, size: ADMIN_SIZE };
+    if (tab === 'reports') query.status = reportStatus;
+    if (tab === 'users') {
+      if (keyword) query.keyword = keyword;
+      if (userStatus) query.status = userStatus;
+    }
+
+    CS.api('GET', found[2], { query: query }).then(function (pg) {
+      var el = $('#adminList');
+      if (!el) return;
+      var list = (pg && pg.records) ? pg.records : [];
+      var total = (pg && pg.total != null) ? pg.total : list.length;
+      var pages = Math.max(1, Math.ceil(total / ADMIN_SIZE));
+      var summary = $('#adminSummary');
+      if (summary) summary.textContent = '共 ' + total + ' 条 · 第 ' + page + '/' + pages + ' 页';
+
+      if (!list.length) {
+        el.innerHTML = emptyHTML('✅',
+          tab === 'pending' ? '没有待审核商品' : tab === 'reports' ? '当前筛选下没有举报' : '没有匹配的用户',
+          tab === 'pending' ? '新发布的商品通过审核后会自动上架。' :
+            tab === 'reports' ? '可以切换处理状态查看已受理 / 已驳回的记录。' : '试试清空搜索条件或换个关键词。');
+        return;
+      }
+
+      var cards = tab === 'pending' ? list.map(adminPendingItemHTML)
+        : tab === 'reports' ? list.map(adminReportHTML)
+        : list.map(adminUserHTML);
+      el.innerHTML = '<div class="list-rows">' + cards.join('') + '</div>' +
+        paginationHTML({ current: page, pages: pages, total: total });
+      $$('.pagination button[data-page]', el).forEach(function (b) {
+        b.addEventListener('click', function () {
+          location.hash = adminHash({ page: Number(b.getAttribute('data-page')) || 1 });
+        });
+      });
+    }).catch(function (err) {
+      if (CS.handleAuthError(err)) return;
+      if (err && err.message === '无权限访问') {
+        root.innerHTML = '<div class="page-head"><div><h1>管理后台</h1></div></div>' +
+          emptyHTML('🔒', '无权限访问', '当前账号不是管理员，无法查看管理后台。', '#/home', '回到首页');
+        return;
+      }
+      var el = $('#adminList');
+      if (!el) return;
+      var summary = $('#adminSummary');
+      if (summary) summary.textContent = '';
+      el.innerHTML = emptyHTML('🔌', '加载失败', errorText(err)) +
+        '<div style="text-align:center;margin-top:12px"><button class="btn btn-soft btn-sm" type="button" data-action="admin-refresh">重新加载</button></div>';
+    });
   }
 
   /* ---------------- 动作分发 ---------------- */
@@ -2693,6 +2926,145 @@
 
     'report-submit': function () { submitReport(); },
 
+    /* ---------------- 管理后台操作 ---------------- */
+    'admin-refresh': function () { render(); },
+
+    'admin-audit-approve': function (el) {
+      var id = el.getAttribute('data-id');
+      adminPost('/admin/commodities/' + encodeURIComponent(id) + '/audit',
+        { action: 'APPROVE' }, '已通过审核并上架');
+    },
+
+    'admin-audit-reject': function (el) {
+      var id = el.getAttribute('data-id');
+      openModal(
+        '<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button>' +
+        '<h3>驳回商品</h3><p class="sub">' + esc(el.getAttribute('data-title') || ('#' + id)) + '</p>' +
+        '<div class="field"><label>驳回原因<span class="req">*</span></label>' +
+          '<textarea class="textarea" id="adminReason" maxlength="200" style="min-height:88px" ' +
+          'placeholder="说明未通过的原因，便于卖家修改"></textarea></div>' +
+        '<p class="small muted">原因会写入商品，并通过站内通知推送给卖家。</p>' +
+        '<div class="modal-actions">' +
+          '<button class="btn btn-ghost" type="button" data-action="close-modal">取消</button>' +
+          '<button class="btn btn-danger" type="button" data-action="admin-reject-item-submit" data-id="' + esc(id) + '">确认驳回</button>' +
+        '</div>'
+      );
+    },
+
+    'admin-reject-item-submit': function (el) {
+      var ta = $('#adminReason');
+      var reason = ta ? ta.value.trim() : '';
+      if (!reason) return toast('请填写驳回原因', 'err');
+      adminPost('/admin/commodities/' + encodeURIComponent(el.getAttribute('data-id')) + '/audit',
+        { action: 'REJECT', reason: reason }, '已驳回该商品');
+    },
+
+    'admin-report-accept': function (el) {
+      var id = el.getAttribute('data-id');
+      adminDraft = { id: id, action: 'NONE', targetType: el.getAttribute('data-target') || '' };
+      openModal(
+        '<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button>' +
+        '<h3>受理举报</h3><p class="sub">' + esc(el.getAttribute('data-title') || ('举报 #' + id)) + '</p>' +
+        '<div class="field"><label>处置动作<span class="req">*</span></label>' +
+          '<div class="report-reasons">' + adminActionsFor(adminDraft.targetType).map(function (a) {
+            return '<button type="button" class="reason-item' + (a[0] === 'NONE' ? ' on' : '') +
+              '" data-action="admin-pick-action" data-value="' + a[0] + '">' +
+              '<strong>' + esc(a[1]) + '</strong><span>' + esc(a[2]) + '</span></button>';
+          }).join('') + '</div></div>' +
+        '<div class="field"><label>处理备注<span class="hint">会随结果通知推送给举报人</span></label>' +
+          '<textarea class="textarea" id="adminNote" maxlength="200" style="min-height:72px" placeholder="选填"></textarea></div>' +
+        '<p class="small muted" style="line-height:1.8">下架商品仅对商品类举报生效，封禁用户仅对用户类举报生效；' +
+          '举报联动的封禁只改状态，不会立即撤销登录态。若需即时踢下线，请在「用户管理」中执行封禁。</p>' +
+        '<div class="modal-actions">' +
+          '<button class="btn btn-ghost" type="button" data-action="close-modal">取消</button>' +
+          '<button class="btn btn-primary" type="button" data-action="admin-accept-submit" data-id="' + esc(id) + '">提交处理结果</button>' +
+        '</div>'
+      );
+    },
+
+    'admin-pick-action': function (el) {
+      adminDraft.action = el.getAttribute('data-value');
+      $$('.reason-item', $('.modal') || document).forEach(function (b) {
+        b.classList.toggle('on', b === el);
+      });
+    },
+
+    'admin-accept-submit': function (el) {
+      var note = $('#adminNote');
+      adminPost('/admin/reports/' + encodeURIComponent(el.getAttribute('data-id')) + '/handle', {
+        status: 'ACCEPTED',
+        handleAction: adminDraft.action || 'NONE',
+        handleNote: note ? note.value.trim() : ''
+      }, '举报已受理');
+    },
+
+    'admin-report-reject': function (el) {
+      var id = el.getAttribute('data-id');
+      openModal(
+        '<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button>' +
+        '<h3>驳回举报</h3><p class="sub">' + esc(el.getAttribute('data-title') || ('举报 #' + id)) + '</p>' +
+        '<div class="field"><label>驳回说明<span class="hint">选填，会随结果通知推送给举报人</span></label>' +
+          '<textarea class="textarea" id="adminNote" maxlength="200" style="min-height:72px" ' +
+          'placeholder="例如：证据不足，暂不处置"></textarea></div>' +
+        '<div class="modal-actions">' +
+          '<button class="btn btn-ghost" type="button" data-action="close-modal">取消</button>' +
+          '<button class="btn btn-danger" type="button" data-action="admin-reject-report-submit" data-id="' + esc(id) + '">确认驳回</button>' +
+        '</div>'
+      );
+    },
+
+    'admin-reject-report-submit': function (el) {
+      var note = $('#adminNote');
+      adminPost('/admin/reports/' + encodeURIComponent(el.getAttribute('data-id')) + '/handle', {
+        status: 'REJECTED',
+        handleNote: note ? note.value.trim() : ''
+      }, '举报已驳回');
+    },
+
+    'admin-ban': function (el) {
+      var id = el.getAttribute('data-id');
+      openModal(
+        '<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button>' +
+        '<h3>封禁用户</h3><p class="sub">' + esc(el.getAttribute('data-title') || ('用户 #' + id)) + '</p>' +
+        '<div class="field"><label>封禁原因<span class="req">*</span></label>' +
+          '<textarea class="textarea" id="adminReason" maxlength="200" style="min-height:72px" ' +
+          'placeholder="填写违规事实，会写入审计日志"></textarea></div>' +
+        '<p class="small muted" style="line-height:1.8">封禁为永久生效，需要手动解封；' +
+          '提交后会立即撤销该用户全部登录令牌并断开在线连接，对方必须重新登录（且仍会被拒绝登录）。</p>' +
+        '<div class="modal-actions">' +
+          '<button class="btn btn-ghost" type="button" data-action="close-modal">取消</button>' +
+          '<button class="btn btn-danger" type="button" data-action="admin-ban-submit" data-id="' + esc(id) + '">确认封禁</button>' +
+        '</div>'
+      );
+    },
+
+    'admin-ban-submit': function (el) {
+      var ta = $('#adminReason');
+      var reason = ta ? ta.value.trim() : '';
+      if (!reason) return toast('请填写封禁原因', 'err');
+      adminPost('/admin/users/' + encodeURIComponent(el.getAttribute('data-id')) + '/ban',
+        { reason: reason }, '已封禁该用户，登录态已撤销');
+    },
+
+    'admin-unban': function (el) {
+      var id = el.getAttribute('data-id');
+      openModal(
+        '<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button>' +
+        '<h3>解除封禁</h3><p class="sub">' + esc(el.getAttribute('data-title') || ('用户 #' + id)) + '</p>' +
+        '<p class="small muted" style="line-height:1.8">账号状态恢复为正常。封禁时被撤销的登录令牌不会自动恢复，' +
+          '该用户需要重新登录。</p>' +
+        '<div class="modal-actions">' +
+          '<button class="btn btn-ghost" type="button" data-action="close-modal">取消</button>' +
+          '<button class="btn btn-primary" type="button" data-action="admin-unban-submit" data-id="' + esc(id) + '">确认解封</button>' +
+        '</div>'
+      );
+    },
+
+    'admin-unban-submit': function (el) {
+      adminPost('/admin/users/' + encodeURIComponent(el.getAttribute('data-id')) + '/unban',
+        { reason: '' }, '已解除封禁，该用户需重新登录');
+    },
+
     'close-modal': function () { closeModal(); }
   };
 
@@ -2708,21 +3080,6 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && modalRoot.classList.contains('open')) closeModal();
   });
-
-  /* 顶栏重试按钮 */
-  document.addEventListener('click', function (e) {
-    if (e.target && e.target.id === 'mockRetry') {
-      CS.setMock(false, '手动重试连接后端');
-      location.reload();
-    }
-  });
-
-  /* 页面进入时的演示提示 */
-  var mockHandler = function (on, reason) {
-    updateMockBanner();
-    if (on && reason) toast(reason);
-  };
-  CS.onMockChange(mockHandler);
 
   /* ---------------- 启动 ---------------- */
   function bootstrap() {

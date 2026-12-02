@@ -17,6 +17,8 @@ spring:
 
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
+    # 以下仅为「本地开发」默认值（localhost / root / useSSL=false 都不适合生产）。
+    # 生产必须通过 DB_URL、DB_USERNAME 注入：使用最小权限账号并开启 TLS。
     url: ${DB_URL:jdbc:mysql://localhost:3306/campus_swap?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD}
@@ -27,6 +29,7 @@ spring:
 
   data:
     redis:
+      # 本地开发默认值；生产请用 REDIS_HOST 注入，Redis 仅监听内网并设置强密码
       host: ${REDIS_HOST:192.168.100.128}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD}
@@ -66,7 +69,7 @@ campusswap:
     allowed-types: jpg,jpeg,png,webp
     max-size-mb: 5
   campus:
-    #  改成实际学校名称与校园邮箱后缀
+    # 部署学校的名称与校园邮箱后缀（用于学籍校验）；换学校时改这里或改为配置注入
     name: 赣南师范大学科技学院
     email-domain: "@gny.edu.cn"
 

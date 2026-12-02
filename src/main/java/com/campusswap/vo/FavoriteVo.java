@@ -1,7 +1,7 @@
 package com.campusswap.vo;
 
 import com.baomidou.mybatisplus.annotation.TableField;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -15,13 +15,13 @@ public class FavoriteVo {
     private BigDecimal originalPrice;
     @TableField("`condition`")
     private String condition;
-    @ApiModelProperty(value = "交付方式：MEETUP 面交 / DELIVERY 校内送达")
+    @Schema(description = "交付方式：MEETUP 面交 / DELIVERY 校内送达")
     private String tradeMode;
-    @ApiModelProperty(value = "校区")
+    @Schema(description = "校区")
     private String campus;
-    @ApiModelProperty(value = "封面图地址")
+    @Schema(description = "封面图地址")
     private String coverUrl;
-    @ApiModelProperty(value = "创建时间")
+    @Schema(description = "创建时间")
     private LocalDateTime createdAt;
     private String nickname;
     private String sellerNickname;

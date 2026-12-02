@@ -253,6 +253,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (!passwordMatches(userLoginDTO.getPasswordHash(), user)) {
             return Result.fail("密码错误,请重新输入");
         }
+        // 封禁状态以数据库为准：Redis 用户缓存里可能仍是封禁前的 ACTIVE，
+        // 不能直接用缓存对象的 status，否则被封用户仍可重新登录。
+        User fresh = this.getById(user.getId());
+        if (fresh == null) {
+            return Result.fail("用户不存在,请先注册账号");
+        }
+        if ("BANNED".equals(fresh.getStatus())) {
+            return Result.fail("账号已被封禁，请联系管理员");
+        }
+        if ("DELETED".equals(fresh.getStatus())) {
+            return Result.fail("账号已注销");
+        }
         // 签发 JWT 并写入 Redis 白名单（登出/封禁可即时撤销）
         String token = jwtUtil.issue(user.getId());
         cacheUser(user);

@@ -5,8 +5,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import java.time.LocalDateTime;
 import java.io.Serializable;
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
@@ -23,37 +22,37 @@ import lombok.experimental.Accessors;
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
 @TableName("item_image")
-@ApiModel(value="ItemImage对象", description="商品图片")
+@Schema(name = "ItemImage对象", description = "商品图片")
 public class ItemImage implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    @ApiModelProperty(value = "主键")
+    @Schema(description = "主键")
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
-    @ApiModelProperty(value = "商品 ID")
+    @Schema(description = "商品 ID")
     private Long itemId;
 
-    @ApiModelProperty(value = "图片访问地址")
+    @Schema(description = "图片访问地址")
     private String url;
 
-    @ApiModelProperty(value = "排序，0 为封面")
+    @Schema(description = "排序，0 为封面")
     private Integer sort;
 
-    @ApiModelProperty(value = "宽度（px），用于前端占位防抖动")
+    @Schema(description = "宽度（px），用于前端占位防抖动")
     private Integer width;
 
-    @ApiModelProperty(value = "高度（px），用于前端占位防抖动")
+    @Schema(description = "高度（px），用于前端占位防抖动")
     private Integer height;
 
-    @ApiModelProperty(value = "逻辑删除：0 正常 1 已删除")
+    @Schema(description = "逻辑删除：0 正常 1 已删除")
     private Boolean deleted;
 
-    @ApiModelProperty(value = "创建时间")
+    @Schema(description = "创建时间")
     private LocalDateTime createdAt;
 
-    @ApiModelProperty(value = "更新时间")
+    @Schema(description = "更新时间")
     private LocalDateTime updatedAt;
 
 
