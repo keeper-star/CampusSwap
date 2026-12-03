@@ -31,6 +31,7 @@ import com.github.pagehelper.PageHelper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -42,10 +43,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 import static com.campusswap.utils.RedisConstants.COMMODITY_KEY;
-import static com.campusswap.utils.RedisConstants.COMMODITY_TIME;
 import static com.campusswap.utils.RedisConstants.MY_COMMODITY_KEY;
 import static com.campusswap.utils.RedisConstants.USER_KEY;
 import static com.campusswap.utils.TransactionAfterCommitUtil.afterCommit;
@@ -165,7 +164,10 @@ public class AdminServiceImpl implements IAdminService {
             item.setRejectReason(reason);
         } else {
             item.setStatus("ON_SALE");
-            item.setPublishedAt(LocalDateTime.now());
+            LocalDateTime now = LocalDateTime.now();
+            item.setPublishedAt(now);
+            // 上架后 60 天过期，过期由过期任务下架
+            item.setExpireAt(now.plusDays(60));
         }
         itemMapper.updateById(item);
 
@@ -173,23 +175,10 @@ public class AdminServiceImpl implements IAdminService {
         String itemTitle = item.getTitle() == null ? "商品" : item.getTitle();
         String rejectReason = item.getRejectReason();
         afterCommit(() -> {
-            if ("APPROVE".equals(action)) {
-                // 审核通过上架：写入商品缓存，让详情接口可立即命中
-                stringRedisTemplate.opsForValue().set(COMMODITY_KEY + id, JSONUtil.toJsonStr(item), COMMODITY_TIME, TimeUnit.MINUTES);
-            } else {
-                // 驳回：删除可能存在的商品缓存
-                stringRedisTemplate.delete(COMMODITY_KEY + id);
-            }
-            // 清理卖家"我的商品"缓存，让状态变化即时可见
+            // 审核通过/驳回都只失效缓存，由详情接口回源补齐图片、卖家、分类等字段，
+            // 避免把未填充的 Item 写入缓存导致详情页缺图。
+            evictItemCaches(id, sellerId);
             if (sellerId != null) {
-                HashSet<String> myCommodityKeys = new HashSet<>();
-                stringRedisTemplate.scan(ScanOptions.scanOptions()
-                        .match(MY_COMMODITY_KEY + sellerId + ":*")
-                        .build()
-                ).forEachRemaining(myCommodityKeys::add);
-                if (!myCommodityKeys.isEmpty()) {
-                    stringRedisTemplate.delete(myCommodityKeys);
-                }
                 // 审核结果通知：事务提交后落库并定向推送给卖家
                 boolean approved = "APPROVE".equals(action);
                 notifyUser(sellerId, "ITEM_AUDITED",
@@ -281,6 +270,9 @@ public class AdminServiceImpl implements IAdminService {
                         if (item != null && !"DELETED".equals(item.getStatus())) {
                             item.setStatus("OFF_SHELF");
                             itemMapper.updateById(item);
+                            Long sellerId = item.getSellerId();
+                            // 下架后同步失效商品详情与卖家商品列表缓存
+                            afterCommit(() -> evictItemCaches(targetId, sellerId));
                         }
                     }
                 }
@@ -290,6 +282,8 @@ public class AdminServiceImpl implements IAdminService {
                         if (target != null && !"ADMIN".equals(target.getRole()) && !"SUPER_ADMIN".equals(target.getRole())) {
                             target.setStatus("BANNED");
                             userMapper.updateById(target);
+                            // 与 /admin/users/{id}/ban 保持一致：撤销 token、清缓存、断开 WebSocket
+                            afterCommit(() -> forceLogout(target));
                         }
                     }
                 }
@@ -376,18 +370,44 @@ public class AdminServiceImpl implements IAdminService {
         adminLogService.record("BAN_USER", "USER", id, dto.getReason() + (dto.getDurationDays() == null ? "" : ";天数:" + dto.getDurationDays()));
         // 封禁生效后即时踢下线：撤销全部 JWT 白名单（旧 token 下次请求即 401）、
         // 清掉仍存着 ACTIVE 的用户缓存、断开在线 WebSocket。事务提交后才执行，避免回滚却已踢人。
-        afterCommit(() -> {
-            jwtUtil.revokeUser(id);
-            stringRedisTemplate.delete(USER_KEY + id);
-            if (target.getNickname() != null) {
-                stringRedisTemplate.delete(USER_KEY + "nick:" + target.getNickname());
-            }
-            if (target.getStudentNo() != null) {
-                stringRedisTemplate.delete(USER_KEY + "no:" + target.getStudentNo());
-            }
-            chatSocketHandler.closeForUser(id);
-        });
+        afterCommit(() -> forceLogout(target));
         return Result.ok();
+    }
+
+    /**
+     * 封禁生效：撤销全部 JWT 白名单、清理用户缓存、断开在线 WebSocket。
+     * 必须在事务提交后调用，避免回滚却已踢人。
+     */
+    private void forceLogout(User target) {
+        Long id = target.getId();
+        jwtUtil.revokeUser(id);
+        stringRedisTemplate.delete(USER_KEY + id);
+        if (target.getNickname() != null) {
+            stringRedisTemplate.delete(USER_KEY + "nick:" + target.getNickname());
+        }
+        if (target.getStudentNo() != null) {
+            stringRedisTemplate.delete(USER_KEY + "no:" + target.getStudentNo());
+        }
+        chatSocketHandler.closeForUser(id);
+    }
+
+    /**
+     * 失效商品详情缓存与卖家“我的商品”列表缓存。
+     */
+    private void evictItemCaches(Long itemId, Long sellerId) {
+        stringRedisTemplate.delete(COMMODITY_KEY + itemId);
+        if (sellerId == null) {
+            return;
+        }
+        HashSet<String> myCommodityKeys = new HashSet<>();
+        try (Cursor<String> cursor = stringRedisTemplate.scan(ScanOptions.scanOptions()
+                .match(MY_COMMODITY_KEY + sellerId + ":*")
+                .build())) {
+            cursor.forEachRemaining(myCommodityKeys::add);
+        }
+        if (!myCommodityKeys.isEmpty()) {
+            stringRedisTemplate.delete(myCommodityKeys);
+        }
     }
 
     /**

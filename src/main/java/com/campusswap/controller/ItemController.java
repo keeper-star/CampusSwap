@@ -5,6 +5,7 @@ import com.campusswap.dto.ItemDto;
 import com.campusswap.dto.ItemPublishDto;
 import com.campusswap.utils.Result;
 import com.campusswap.service.IItemService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -46,12 +47,13 @@ public class ItemController {
      * 发布商品
      */
     @PostMapping("/commodities")
-    public Result publishCommodity(@RequestBody ItemPublishDto itemPublishDto) {
+    public Result publishCommodity(@Valid @RequestBody ItemPublishDto itemPublishDto) {
         return itemService.publishCommodity(itemPublishDto);
     }
 
     /**
-     * 编辑商品
+     * 编辑商品：支持部分字段更新，必填校验由 service 兜底（images 非空），
+     * 因此这里不加 @Valid，避免只提交部分字段的调用被全量校验拦下。
      */
     @PutMapping("/commodities/{id}")
     public Result updateCommodity(@PathVariable Long id, @RequestBody ItemPublishDto itemPublishDto) {
@@ -63,6 +65,9 @@ public class ItemController {
      */
     @PatchMapping("/commodities/{id}/status")
     public Result updateCommodityStatus(@PathVariable Long id, @RequestParam(required = false) String status) {
+        if (status == null || status.trim().isEmpty()) {
+            return Result.fail("状态值不能为空");
+        }
         return itemService.updateCommodityStatus(id,status);
     }
 
@@ -79,7 +84,7 @@ public class ItemController {
      */
     @GetMapping("/users/me/commodities")
     public Result getMyCommodities(@RequestParam(required = false) String status
-            , @RequestParam(defaultValue = "1") Integer page, @RequestParam(defaultValue = "50") Integer size) {
+            , @RequestParam(defaultValue = "1") Integer page, @RequestParam(defaultValue = "10") Integer size) {
         return itemService.getMyCommodities(status, page, size);
     }
 

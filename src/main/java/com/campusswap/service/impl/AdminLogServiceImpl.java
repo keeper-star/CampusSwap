@@ -41,8 +41,8 @@ public class AdminLogServiceImpl extends ServiceImpl<AdminLogMapper, AdminLog> i
         if (detail == null) {
             log.setDetail(null);
         } else {
-            String escaped = detail.replace("\\", "\\\\").replace("\"", "\\\"");
-            log.setDetail("\"" + escaped + "\"");
+            // 交给 JSON 序列化统一处理引号/反斜杠/控制字符转义
+            log.setDetail(cn.hutool.json.JSONUtil.toJsonStr(detail));
         }
         log.setDeleted(false);
         log.setCreatedAt(LocalDateTime.now());

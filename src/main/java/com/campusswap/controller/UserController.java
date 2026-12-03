@@ -6,6 +6,7 @@ import com.campusswap.dto.UserLoginDTO;
 import com.campusswap.dto.UserRegisterDTO;
 import com.campusswap.utils.Result;
 import com.campusswap.service.IUserService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,7 +30,7 @@ public class UserController {
      * @return
      */
     @PostMapping("/auth/login")
-    public Result login(@RequestBody UserLoginDTO userLoginDTO) {
+    public Result login(@Valid @RequestBody UserLoginDTO userLoginDTO) {
         return  userService.login(userLoginDTO);
     }
 
@@ -37,7 +38,7 @@ public class UserController {
      * 用户注册
      */
     @PostMapping("/auth/register")
-    public Result register(@RequestBody UserRegisterDTO userRegisterDTO) {
+    public Result register(@Valid @RequestBody UserRegisterDTO userRegisterDTO) {
         return userService.register(userRegisterDTO);
     }
 

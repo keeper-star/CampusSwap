@@ -1,8 +1,8 @@
 package com.campusswap.service.impl;
 
-import cn.hutool.core.lang.UUID;
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.model.ObjectMetadata;
+import com.campusswap.utils.BaseContext;
 import com.campusswap.utils.OssUtil;
 import com.campusswap.utils.Result;
 import com.campusswap.entity.ItemImage;
@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Map;
 
 import static com.campusswap.utils.OssUtil.contentTypeOf;
@@ -42,14 +43,24 @@ public class ItemImageServiceImpl extends ServiceImpl<ItemImageMapper, ItemImage
 
     @Override
     public Result upload(MultipartFile file) throws IOException {
+        Long userId = BaseContext.getUserId();
+        if (userId == null) {
+            return Result.fail("请先登录");
+        }
+        if (!OssUtil.isSupportedImage(file)) {
+            return Result.fail("仅支持 5MB 以内的 jpg/jpeg/png/webp 图片");
+        }
         // 获取文件扩展名
         String ext = extensionOf(file);
-        // 生成上传文件的oss key
-        String key = "uploads/" + UUID.randomUUID() + "." + ext;
+        // 生成上传文件的oss key：按用户分目录，便于校验归属与清理
+        String key = OssUtil.buildUserKey(userId, ext);
         // 设置上传文件的元数据
         ObjectMetadata metadata = new ObjectMetadata();
         metadata.setContentType(contentTypeOf(file, ext));
-        ossClient.putObject(bucket, key, file.getInputStream(), metadata);
+        metadata.setContentLength(file.getSize());
+        try (InputStream in = file.getInputStream()) {
+            ossClient.putObject(bucket, key, in, metadata);
+        }
         Map<String, String> url = Map.of("url", OssUtil.getOssUrl(bucket, endpoint, key));
         return Result.ok(url);
     }

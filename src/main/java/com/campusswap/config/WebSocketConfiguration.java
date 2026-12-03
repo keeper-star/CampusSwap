@@ -1,6 +1,7 @@
 package com.campusswap.config;
 
 import com.campusswap.websocket.ChatSocketHandler;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
@@ -20,6 +21,12 @@ public class WebSocketConfiguration implements WebSocketConfigurer {
     private final ChatSocketHandler chatSocketHandler;
 
     /**
+     * 允许的来源白名单（逗号分隔），由配置注入，避免任意站点都能建立连接
+     */
+    @Value("${campusswap.websocket.allowed-origins:http://localhost:*,http://127.0.0.1:*}")
+    private String allowedOrigins;
+
+    /**
      * 构造函数注入处理器
      * @param chatSocketHandler 聊天处理器
      */
@@ -33,6 +40,10 @@ public class WebSocketConfiguration implements WebSocketConfigurer {
      */
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(chatSocketHandler, "/ws").setAllowedOriginPatterns("*");
+        String[] origins = allowedOrigins.split(",");
+        for (int i = 0; i < origins.length; i++) {
+            origins[i] = origins[i].trim();
+        }
+        registry.addHandler(chatSocketHandler, "/ws").setAllowedOriginPatterns(origins);
     }
 }

@@ -8,32 +8,17 @@
             trade_order t left join user u on t.buyer_id = u.id
             left join user s on t.seller_id = s.id
         WHERE
-            t.id IN
-        <foreach collection="tradeIdList" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
+        <choose>
+            <when test="tradeIdList != null and tradeIdList.size() > 0">
+                t.id IN
+                <foreach collection="tradeIdList" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                1 = 0
+            </otherwise>
+        </choose>
         ORDER BY t.created_at DESC
     </select>
-
-    <update id="batchCancelOrder">
-        UPDATE trade_order
-        SET status = 'CANCELLED',
-            cancel_reason = #{reason},
-            cancel_by = 'SYSTEM',
-            updated_at = NOW()
-        WHERE id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-    </update>
-    <update id="batchCancelOrderCompleted">
-        UPDATE trade_order
-        SET status = 'COMPLETED',
-            completed_at = NOW(),
-            updated_at = NOW()
-        WHERE id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-    </update>
 </mapper>

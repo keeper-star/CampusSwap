@@ -75,20 +75,28 @@ public class OrderTask {
             if (orders.isEmpty()) {
                 return;
             }
-            List<Long> orderIds = orders.stream().map(TradeOrder::getId).toList();
-            List<Long> itemIds = orders.stream().map(TradeOrder::getItemId).toList();
-            List<Long> sellerIds = orders.stream().map(TradeOrder::getSellerId).distinct().toList();
-            List<Long> buyerIds = orders.stream().map(TradeOrder::getBuyerId).distinct().toList();
+            // 逐单按状态条件更新：只有真正从 PENDING_SELLER 改为 CANCELLED 的订单才恢复商品、发通知
+            List<TradeOrder> cancelledOrders = new ArrayList<>();
+            for (TradeOrder order : orders) {
+                if (tradeOrderMapper.systemCancelOrderOptimistic(order.getId(), "超时未支付，系统取消") > 0) {
+                    cancelledOrders.add(order);
+                }
+            }
+            if (cancelledOrders.isEmpty()) {
+                return;
+            }
+            List<Long> itemIds = cancelledOrders.stream().map(TradeOrder::getItemId).distinct().toList();
+            List<Long> sellerIds = cancelledOrders.stream().map(TradeOrder::getSellerId).distinct().toList();
+            List<Long> buyerIds = cancelledOrders.stream().map(TradeOrder::getBuyerId).distinct().toList();
 
-            int count = tradeOrderMapper.batchCancelOrder(orderIds, "超时未支付，系统取消");
             itemMapper.batchRestoreStatus(itemIds);
 
-            log.info("超时自动取消订单数量: {}", count);
+            log.info("超时自动取消订单数量: {}", cancelledOrders.size());
 
             cleaned(itemIds, sellerIds, buyerIds);
 
             afterCommit(() -> {
-                List<Notification> notificationList = orders.stream().map(order -> {
+                List<Notification> notificationList = cancelledOrders.stream().map(order -> {
                     Notification notification = new Notification();
                     notification.setUserId(order.getBuyerId());
                     notification.setType("ORDER_CANCELLED");
@@ -156,19 +164,27 @@ public class OrderTask {
             if (orders.isEmpty()) {
                 return;
             }
-            List<Long> orderIds = orders.stream().map(TradeOrder::getId).toList();
-            List<Long> itemIds = orders.stream().map(TradeOrder::getItemId).toList();
-            List<Long> sellerIds = orders.stream().map(TradeOrder::getSellerId).distinct().toList();
-            List<Long> buyerIds = orders.stream().map(TradeOrder::getBuyerId).distinct().toList();
-            int count = tradeOrderMapper.batchCancelOrderCompleted(orderIds, "未确认收货，系统取消");
+            // 逐单按状态条件更新：只有真正从 DELIVERED 改为 COMPLETED 的订单才更新商品、发通知
+            List<TradeOrder> completedOrders = new ArrayList<>();
+            for (TradeOrder order : orders) {
+                if (tradeOrderMapper.systemConfirmOrderOptimistic(order.getId()) > 0) {
+                    completedOrders.add(order);
+                }
+            }
+            if (completedOrders.isEmpty()) {
+                return;
+            }
+            List<Long> itemIds = completedOrders.stream().map(TradeOrder::getItemId).distinct().toList();
+            List<Long> sellerIds = completedOrders.stream().map(TradeOrder::getSellerId).distinct().toList();
+            List<Long> buyerIds = completedOrders.stream().map(TradeOrder::getBuyerId).distinct().toList();
             itemMapper.batchRestoreStatusCompleted(itemIds);
 
-            log.info("未确认收货自动取消订单数量: {}", count);
+            log.info("未确认收货自动取消订单数量: {}", completedOrders.size());
 
             cleaned(itemIds, sellerIds, buyerIds);
 
             afterCommit(() -> {
-                List<Notification> notificationList = orders.stream().map(order -> {
+                List<Notification> notificationList = completedOrders.stream().map(order -> {
                     Notification notification = new Notification();
                     notification.setUserId(order.getBuyerId());
                     notification.setType("ORDER_CONFIRMED");
@@ -230,10 +246,11 @@ public class OrderTask {
             // 删除卖家商品缓存
             sellerIds.forEach(sellerId -> {
                 HashSet<String> keys = new HashSet<>();
-                stringRedisTemplate.scan(ScanOptions.scanOptions()
+                try (var cursor = stringRedisTemplate.scan(ScanOptions.scanOptions()
                         .match(MY_COMMODITY_KEY + sellerId + ":*")
-                        .build()
-                ).forEachRemaining(keys::add);
+                        .build())) {
+                    cursor.forEachRemaining(keys::add);
+                }
                 if (!keys.isEmpty()) {
                     stringRedisTemplate.delete(keys);
                 }
@@ -241,10 +258,11 @@ public class OrderTask {
             // 删除买家收藏缓存
             buyerIds.forEach(buyerId -> {
                 HashSet<String> keys = new HashSet<>();
-                stringRedisTemplate.scan(ScanOptions.scanOptions()
+                try (var cursor = stringRedisTemplate.scan(ScanOptions.scanOptions()
                         .match(FAVORITE_KEY + buyerId + ":*")
-                        .build()
-                ).forEachRemaining(keys::add);
+                        .build())) {
+                    cursor.forEachRemaining(keys::add);
+                }
                 if (!keys.isEmpty()) {
                     stringRedisTemplate.delete(keys);
                 }

@@ -31,6 +31,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -146,6 +147,14 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         }
         // 全局 null 防护
         if (item == null) {
+            return Result.fail("商品不存在");
+        }
+        // 非卖家只能看到公开状态，避免按 id 探测待审核/驳回/下架/过期商品
+        Long currentUserId = BaseContext.getUserId();
+        boolean publicStatus = "ON_SALE".equals(item.getStatus())
+                || "RESERVED".equals(item.getStatus())
+                || "SOLD".equals(item.getStatus());
+        if (!publicStatus && !Objects.equals(item.getSellerId(), currentUserId)) {
             return Result.fail("商品不存在");
         }
 
@@ -264,14 +273,7 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         afterCommit(() -> {
             // 先审后发：商品仍为待审核状态，不写入商品缓存（审核通过后由 auditItem 写入）
             // 仅清理"我的商品"缓存，让卖家自己的列表立即刷新出"待审核"状态
-            HashSet<String> myCommodityKeys = new HashSet<>();
-            stringRedisTemplate.scan(ScanOptions.scanOptions()
-                    .match(MY_COMMODITY_KEY + userId + ":*")
-                    .build()
-            ).forEachRemaining(myCommodityKeys::add);
-            if (!myCommodityKeys.isEmpty()) {
-                stringRedisTemplate.delete(myCommodityKeys);
-            }
+            cleanKeys(MY_COMMODITY_KEY + userId + ":*");
         });
         // 保存图片信息
         List<ItemImage> imgList = new ArrayList<>();
@@ -319,14 +321,43 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         if (!Objects.equals(item.getSellerId(), userId)) {
             return Result.fail("无权限更新");
         }
+        // 交易中/已售出的商品不允许编辑，否则会把进行中的订单商品重置回待审核
+        if ("RESERVED".equals(item.getStatus()) || "SOLD".equals(item.getStatus())) {
+            return Result.fail("商品交易中或已售出，暂不能编辑");
+        }
         // 校验前置：任何校验失败都不得产生写入或删除旧图
         List<String> images = itemPublishDto.getImages();
         if (images == null || images.isEmpty()) {
             return Result.fail("至少上传一张图片");
         }
+        if (images.size() > 9) {
+            return Result.fail("最多上传 9 张图片");
+        }
+        if (itemPublishDto.getTitle() != null && itemPublishDto.getTitle().length() > 40) {
+            return Result.fail("商品标题不能超过 40 个字符");
+        }
+        if (itemPublishDto.getDescription() != null && itemPublishDto.getDescription().length() > 1000) {
+            return Result.fail("商品描述不能超过 1000 个字符");
+        }
+        if (itemPublishDto.getLocation() != null && itemPublishDto.getLocation().length() > 100) {
+            return Result.fail("交付地点不能超过 100 个字符");
+        }
         // 查旧图片信息
         List<ItemImage> oldImages = itemImageMapper.selectList(new LambdaQueryWrapper<ItemImage>()
                 .eq(ItemImage::getItemId, id).eq(ItemImage::getDeleted, false));
+        // 新增图片必须是本人上传目录下的文件；沿用旧图不校验（兼容历史数据）
+        Set<String> oldImageUrls = oldImages.stream().map(ItemImage::getUrl).collect(Collectors.toSet());
+        for (String url : images) {
+            if (url == null || url.trim().isEmpty()) {
+                return Result.fail("图片地址不能为空");
+            }
+            if (oldImageUrls.contains(url)) {
+                continue;
+            }
+            if (!OssUtil.isOwnedBy(ossBucket, ossEndpoint, userId, url)) {
+                return Result.fail("图片地址不合法，请重新上传");
+            }
+        }
         // 更新商品信息
         itemMapper.updateCommodityById(id, itemPublishDto);
         // 删除旧图片信息
@@ -343,8 +374,13 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         }
         itemImageMapper.insertImages(imgList);
 
-        // 更新商品封面
-        this.lambdaUpdate().eq(Item::getId, id).set(Item::getCoverUrl, images.get(0)).update();
+        // 更新商品封面；编辑后内容变化需重新审核，同时清空上架/过期时间
+        this.lambdaUpdate().eq(Item::getId, id)
+                .set(Item::getCoverUrl, images.get(0))
+                .set(Item::getStatus, "PENDING_REVIEW")
+                .set(Item::getPublishedAt, null)
+                .set(Item::getExpireAt, null)
+                .update();
 
         // 构建返回结果对象
         item = this.getById(id);
@@ -352,12 +388,25 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         UpdateItemVo updateItemVo = new UpdateItemVo();
         BeanUtils.copyProperties(item, updateItemVo);
 
+        Set<String> newImageUrls = new HashSet<>(images);
         afterCommit(() -> {
-            // 删除旧图片缓存
+            // 只删除本次编辑真正移除、且属于本人上传目录的旧图
             for (ItemImage oldImg : oldImages) {
-                OssUtil.deleteOssFile(ossClient, ossBucket, ossEndpoint, oldImg.getUrl());
+                if (newImageUrls.contains(oldImg.getUrl())) {
+                    continue;
+                }
+                if (!OssUtil.isOwnedBy(ossBucket, ossEndpoint, userId, oldImg.getUrl())) {
+                    // 历史 uploads/ 目录下无归属信息的旧图不动，避免误删他人文件
+                    log.warn("跳过删除无归属的旧商品图片, itemId={}, url={}", id, oldImg.getUrl());
+                    continue;
+                }
+                try {
+                    OssUtil.deleteOssFile(ossClient, ossBucket, ossEndpoint, oldImg.getUrl());
+                } catch (Exception e) {
+                    log.warn("删除旧商品图片失败, itemId={}, url={}", id, oldImg.getUrl(), e);
+                }
             }
-            // 删除商品缓存和用户商品缓存
+            // 无论图片删除是否成功，都要失效商品/我的商品缓存
             cleaned(id, userId);
         });
         return Result.ok(updateItemVo);
@@ -384,17 +433,33 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         if (!Objects.equals(item.getSellerId(), userId)) {
             return Result.fail("无权限更新状态");
         }
-        // 校验状态值
-        switch (status) {
-            case "ON_SALE":
-            case "OFF_SHELF":
-            case "SOLD":
-                break;
-            default:
-                return Result.fail("状态值无效，可选：ON_SALE / OFF_SHELF / SOLD");
+        if (status == null || status.trim().isEmpty()) {
+            return Result.fail("状态值不能为空");
         }
-        // 更新商品状态
-        this.lambdaUpdate().eq(Item::getId, id).set(Item::getStatus, status).update();
+        // 卖家只能在「上架 / 下架」之间切换；审核态、预定态、售出态由系统流转
+        if (!"ON_SALE".equals(status) && !"OFF_SHELF".equals(status)) {
+            return Result.fail("状态值无效，仅支持 ON_SALE / OFF_SHELF");
+        }
+        String currentStatus = item.getStatus();
+        if (!"ON_SALE".equals(currentStatus) && !"OFF_SHELF".equals(currentStatus)) {
+            return Result.fail("当前状态不允许上下架操作");
+        }
+        if (status.equals(currentStatus)) {
+            return Result.ok();
+        }
+        // 更新商品状态；重新上架时刷新过期时间，避免刚上架就过期
+        LocalDateTime now = LocalDateTime.now();
+        var statusUpdate = this.lambdaUpdate()
+                .eq(Item::getId, id)
+                .set(Item::getStatus, status)
+                .set(Item::getUpdatedAt, now);
+        if ("ON_SALE".equals(status)) {
+            if (item.getPublishedAt() == null) {
+                statusUpdate.set(Item::getPublishedAt, now);
+            }
+            statusUpdate.set(Item::getExpireAt, now.plusDays(60));
+        }
+        statusUpdate.update();
         afterCommit(() -> {
             // 删除商品缓存和用户商品缓存
             cleaned(id, userId);
@@ -446,21 +511,22 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
                         .eq(Favorite::getItemId, id )
         );
         afterCommit(() -> {
-            // 删除图片缓存
+            // 只删除本人上传目录下的图片，历史 uploads/ 无归属文件跳过
             for (String url : imageUrls) {
-                OssUtil.deleteOssFile(ossClient, ossBucket, ossEndpoint, url);
+                if (!OssUtil.isOwnedBy(ossBucket, ossEndpoint, userId, url)) {
+                    log.warn("跳过删除无归属的商品图片, itemId={}, url={}", id, url);
+                    continue;
+                }
+                try {
+                    OssUtil.deleteOssFile(ossClient, ossBucket, ossEndpoint, url);
+                } catch (Exception e) {
+                    log.warn("删除商品图片失败, itemId={}, url={}", id, url, e);
+                }
             }
             // 删除商品缓存和用户商品缓存
             cleaned(id, userId);
             // 删除收藏缓存
-            HashSet<String> favKeys = new HashSet<>();
-            stringRedisTemplate.scan(ScanOptions.scanOptions()
-                    .match(FAVORITE_KEY + "*:" + id)
-                    .build()
-            ).forEachRemaining(favKeys::add);
-            if (!favKeys.isEmpty()) {
-                stringRedisTemplate.delete(favKeys);
-            }
+            cleanKeys(FAVORITE_KEY + "*:" + id);
         });
         return Result.ok();
     }
@@ -509,13 +575,21 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, Item> implements II
         // 删除商品缓存
         stringRedisTemplate.delete(COMMODITY_KEY + idLong);
         // 删除用户商品缓存
-        HashSet<String> myCommodityKeys = new HashSet<>();
-        stringRedisTemplate.scan(ScanOptions.scanOptions()
-                .match(MY_COMMODITY_KEY + userId + ":*")
-                .build()
-        ).forEachRemaining(myCommodityKeys::add);
-        if (!myCommodityKeys.isEmpty()) {
-            stringRedisTemplate.delete(myCommodityKeys);
+        cleanKeys(MY_COMMODITY_KEY + userId + ":*");
+    }
+
+    /**
+     * 按 pattern 批量清理缓存 key（Cursor 必须关闭，避免连接泄漏）
+     */
+    private void cleanKeys(String pattern) {
+        Set<String> keys = new HashSet<>();
+        try (var cursor = stringRedisTemplate.scan(ScanOptions.scanOptions()
+                .match(pattern)
+                .build())) {
+            cursor.forEachRemaining(keys::add);
+        }
+        if (!keys.isEmpty()) {
+            stringRedisTemplate.delete(keys);
         }
     }
 

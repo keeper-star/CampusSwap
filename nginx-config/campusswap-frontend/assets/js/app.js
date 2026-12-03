@@ -86,7 +86,25 @@
     FAIR: '明显使用痕迹'
   };
   var TRADE = { MEETUP: '面交', DELIVERY: '校内送达' };
-  var ITEM_STATUS = { ON_SALE: '在售', OFF_SHELF: '已下架', SOLD: '已售出' };
+  var ITEM_STATUS = {
+    PENDING_REVIEW: '待审核',
+    ON_SALE: '在售',
+    RESERVED: '交易中',
+    OFF_SHELF: '已下架',
+    REJECTED: '已驳回',
+    EXPIRED: '已过期',
+    SOLD: '已售出'
+  };
+
+  /* 商品状态 -> 状态标签配色（列表与详情共用） */
+  function itemStatusPill(status) {
+    return status === 'ON_SALE' ? 'pill-onsale'
+      : status === 'SOLD' ? 'pill-sold'
+        : status === 'PENDING_REVIEW' ? 'pill-pending'
+          : status === 'RESERVED' ? 'pill-ship'
+            : status === 'REJECTED' ? 'pill-reject'
+              : 'pill-off';
+  }
   var ORDER_STATUS = {
     PENDING_PAYMENT: '待支付',
     PENDING_SHIP: '待发货',
@@ -365,7 +383,7 @@
   }
 
   function itemCardHTML(it) {
-    // 收藏列表不带 status，缺省时退回展示成色，避免出现 undefined 文案
+    // 收藏/商品列表可能不带 status，缺省时退回展示成色，避免出现 undefined 文案
     var statusBadge = (it.status && it.status !== 'ON_SALE')
       ? '<span class="badge ' + (it.status === 'SOLD' ? 'badge-sold' : 'badge-off') + '">' + (ITEM_STATUS[it.status] || '') + '</span>'
       : '<span class="badge badge-cond">' + (CONDITION[it.condition] || '成色未知') + '</span>';
@@ -659,8 +677,9 @@
 
     var actions = '';
     if (isOwner) {
+      var canEdit = it.status !== 'RESERVED' && it.status !== 'SOLD';
       actions = '<div class="detail-actions">' +
-        '<a class="btn btn-soft" href="#/publish?id=' + esc(itemId(it)) + '">编辑商品</a>' +
+        (canEdit ? '<a class="btn btn-soft" href="#/publish?id=' + esc(itemId(it)) + '">编辑商品</a>' : '') +
         (it.status === 'ON_SALE'
           ? '<button class="btn btn-ghost" data-action="toggle-item" data-id="' + esc(itemId(it)) + '" data-status="OFF_SHELF">下架</button>'
           : it.status === 'OFF_SHELF'
@@ -675,7 +694,12 @@
         '<button class="btn btn-ghost fav-btn' + favCls + '" data-action="favorite" data-id="' + esc(itemId(it)) + '" data-fav="' + (it.favorited ? '1' : '0') + '">' +
           (it.favorited ? '♥ 已收藏' : '♡ 收藏') + '（' + (it.favoriteCount || 0) + '）</button>' +
         '<button class="btn btn-primary" data-action="create-order" data-id="' + esc(itemId(it)) + '" ' + (buyDisabled ? 'disabled' : '') + '>' +
-          (it.status === 'SOLD' ? '已售出' : it.status === 'OFF_SHELF' ? '已下架' : it.activeOrderId ? '已被预订' : '我想要，下单') +
+          (it.status === 'SOLD' ? '已售出'
+            : it.status === 'OFF_SHELF' ? '已下架'
+              : it.status === 'EXPIRED' ? '已过期'
+                : it.status === 'RESERVED' ? '交易中'
+                  : it.status === 'PENDING_REVIEW' ? '审核中'
+                    : it.activeOrderId ? '已被预订' : '我想要，下单') +
         '</button>' +
       '</div>';
     }
@@ -710,7 +734,7 @@
 
         '<div class="detail-panel">' +
           '<div class="detail-badges">' +
-            '<span class="pill ' + (it.status === 'ON_SALE' ? 'pill-onsale' : it.status === 'SOLD' ? 'pill-sold' : 'pill-off') + '">' + ITEM_STATUS[it.status] + '</span>' +
+            '<span class="pill ' + itemStatusPill(it.status) + '">' + (ITEM_STATUS[it.status] || it.status) + '</span>' +
             '<span class="badge badge-cond">' + CONDITION[it.condition] + '</span>' +
             '<span class="badge">' + (TRADE[it.tradeMode] || '面交') + '</span>' +
             (it.favorited ? '<span class="badge" style="color:var(--accent)">♥ 已收藏</span>' : '') +
@@ -778,7 +802,7 @@
     var model = {
       title: '', description: '', price: '', originalPrice: '', categoryId: '',
       condition: 'LIKE_NEW', tradeType: 'MEETUP',
-      campus: (currentUser() && currentUser().campus) || '浙江大学紫金港校区',
+      campus: (currentUser() && currentUser().campus) || '赣南师范大学科技学院',
       tradePlace: '', images: []
     };
 
@@ -964,7 +988,7 @@
 
       var fd = new FormData();
       fd.append('file', file);
-      CS.api('POST', '/files/images', { form: fd }).then(function (res) {
+      CS.api('POST', '/files/images', { form: fd, timeout: 60000 }).then(function (res) {
         model.images.push(res.url);
         paint();
       }).catch(function (err) {
@@ -996,40 +1020,65 @@
   }
 
   /* ---------------- 我的商品 ---------------- */
+  var MY_ITEMS_SIZE = 10;
+
   function viewMyItems(root, ctx) {
     var status = ctx.query.status || '';
-    var tabDefs = [['', '全部'], ['ON_SALE', '在售'], ['OFF_SHELF', '已下架'], ['SOLD', '已售出']];
+    var page = parseInt(ctx.query.page, 10) || 1;
+    var tabDefs = [
+      ['', '全部'], ['PENDING_REVIEW', '待审核'], ['ON_SALE', '在售'],
+      ['RESERVED', '交易中'], ['OFF_SHELF', '已下架'], ['REJECTED', '已驳回'], ['SOLD', '已售出']
+    ];
+
+    function tabHash(s) {
+      return '#/my-items' + (s ? '?status=' + s : '');
+    }
+
+    function pageHash(p) {
+      var usp = new URLSearchParams();
+      if (status) usp.append('status', status);
+      if (p > 1) usp.append('page', p);
+      var qs = usp.toString();
+      return '#/my-items' + (qs ? '?' + qs : '');
+    }
+
     root.innerHTML =
       '<div class="page-head"><div><h1>我的商品</h1><p>管理已发布的闲置，支持编辑、上下架与删除。</p></div>' +
         '<a class="btn btn-primary" href="#/publish">发布闲置</a></div>' +
       '<div class="tabs">' + tabDefs.map(function (t) {
-        return '<a class="tab ' + (status === t[0] ? 'active' : '') + '" style="text-decoration:none" href="#/my-items' + (t[0] ? '?status=' + t[0] : '') + '">' + t[1] + '</a>';
+        return '<a class="tab ' + (status === t[0] ? 'active' : '') + '" style="text-decoration:none" href="' + tabHash(t[0]) + '">' + t[1] + '</a>';
       }).join('') + '</div>' +
       '<div id="myItemsList">' + skeletonHTML(3) + '</div>';
 
-    CS.api('GET', '/users/me/commodities', { query: { status: status, page: 1, size: 50 } }).then(function (pg) {
+    CS.api('GET', '/users/me/commodities', { query: { status: status, page: page, size: MY_ITEMS_SIZE } }).then(function (pg) {
       var el = $('#myItemsList');
       if (!el) return;
       if (!pg.records.length) {
-        el.innerHTML = emptyHTML('📦', '还没有发布过闲置', '把宿舍里用不上的东西发出来，让它继续被需要。', '#/publish', '发布第一件');
+        var emptyHint = status === 'PENDING_REVIEW'
+          ? emptyHTML('⏳', '没有待审核的商品', '发布或编辑商品后会先进入审核，通过后自动上架。', '#/publish', '去发布')
+          : status === 'REJECTED'
+            ? emptyHTML('🚫', '没有被驳回的商品', '审核未通过的商品会显示在这里，可按原因修改后重新提交。', '#/my-items', '查看全部')
+            : emptyHTML('📦', '还没有发布过闲置', '把宿舍里用不上的东西发出来，让它继续被需要。', '#/publish', '发布第一件');
+        el.innerHTML = emptyHint;
         return;
       }
       el.innerHTML = '<div class="list-rows">' + pg.records.map(function (it) {
-        var pill = it.status === 'ON_SALE' ? 'pill-onsale' : it.status === 'SOLD' ? 'pill-sold' : 'pill-off';
+        var pill = itemStatusPill(it.status);
         return '<div class="row-item">' +
           '<a class="row-thumb" href="#/item/' + esc(itemId(it)) + '">' +
             (it.coverUrl ? '<img src="' + esc(it.coverUrl) + '" alt="" onerror="this.remove()">' : '') +
           '</a>' +
           '<div class="row-main">' +
             '<h3><a href="#/item/' + esc(itemId(it)) + '">' + esc(it.title) + '</a></h3>' +
-            '<div class="meta"><span class="pill ' + pill + '">' + ITEM_STATUS[it.status] + '</span>' +
+            '<div class="meta"><span class="pill ' + pill + '">' + (ITEM_STATUS[it.status] || it.status) + '</span>' +
               '<span class="price" style="font-size:15px">¥' + money(it.price) + '</span>' +
               '<span>浏览 ' + (it.viewCount || 0) + '</span><span>收藏 ' + (it.favoriteCount || 0) + '</span>' +
               '<span>' + timeAgo(it.createdAt) + '</span></div>' +
           '</div>' +
           '<div class="row-actions">' +
             '<a class="btn btn-ghost btn-sm" href="#/item/' + esc(itemId(it)) + '">查看</a>' +
-            (it.status !== 'SOLD' ? '<a class="btn btn-soft btn-sm" href="#/publish?id=' + esc(itemId(it)) + '">编辑</a>' : '') +
+            (it.status !== 'SOLD' && it.status !== 'RESERVED'
+              ? '<a class="btn btn-soft btn-sm" href="#/publish?id=' + esc(itemId(it)) + '">编辑</a>' : '') +
             (it.status === 'ON_SALE'
               ? '<button class="btn btn-ghost btn-sm" data-action="toggle-item" data-id="' + esc(itemId(it)) + '" data-status="OFF_SHELF">下架</button>'
               : it.status === 'OFF_SHELF'
@@ -1038,7 +1087,13 @@
             '<button class="btn btn-danger btn-sm" data-action="delete-item" data-id="' + esc(itemId(it)) + '">删除</button>' +
           '</div>' +
         '</div>';
-      }).join('') + '</div>';
+      }).join('') + '</div>' + paginationHTML(pg);
+      $$('.pagination button[data-page]', el).forEach(function (b) {
+        b.addEventListener('click', function () {
+          var p = Number(b.getAttribute('data-page')) || 1;
+          location.hash = pageHash(p);
+        });
+      });
     }).catch(function (err) {
       if (CS.handleAuthError(err)) return;
       var el = $('#myItemsList');
@@ -1555,7 +1610,8 @@
     var type = (n && n.type) || '';
     if (type === 'ITEM_AUDITED') return n.refId ? '#/item/' + n.refId : '';
     if (type === 'REPORT_RESULT') return '#/reports';
-    if (type === 'ORDER_PAID' || type === 'ORDER_CONFIRMED') return '#/orders?role=seller';
+    if (type === 'ORDER_PAID') return '#/orders?role=seller';
+    if (type === 'ORDER_CONFIRMED') return '#/orders?role=buyer';
     if (type === 'ORDER_SHIPPED') return '#/orders?role=buyer';
     if (type.indexOf('ORDER_') === 0) return '#/orders';
     return '';
@@ -2109,7 +2165,7 @@
         fd.append('file', file);
         avatarEdit.classList.add('loading');
         $('#avatarTip').textContent = '上传中…';
-        CS.api('POST', '/files/images', { form: fd }).then(function (res) {
+        CS.api('POST', '/files/images', { form: fd, timeout: 60000 }).then(function (res) {
           avatarUrl = res.url;
           paintAvatar();
           toast('头像已上传，保存后生效', 'ok');
@@ -2126,20 +2182,29 @@
   }
 
   /* ---------------- 我的收藏 ---------------- */
-  function viewFavorites(root) {
+  var FAV_SIZE = 12;
+
+  function viewFavorites(root, ctx) {
+    var page = parseInt((ctx && ctx.query && ctx.query.page), 10) || 1;
     root.innerHTML =
       '<div class="page-head"><div><h1>我的收藏</h1><p>先收着，等发生活费再下手。</p></div>' +
         '<a class="btn btn-ghost" href="#/home">继续逛逛</a></div>' +
       '<div id="favList">' + skeletonHTML(4) + '</div>';
 
-    CS.api('GET', '/users/me/favorites', { query: { page: 1, size: 50 } }).then(function (pg) {
+    CS.api('GET', '/users/me/favorites', { query: { page: page, size: FAV_SIZE } }).then(function (pg) {
       var el = $('#favList');
       if (!el) return;
       if (!pg.records.length) {
         el.innerHTML = emptyHTML('♡', '还没有收藏任何闲置', '看到喜欢的就点一下收藏，方便回头找。', '#/home', '去逛逛');
         return;
       }
-      el.innerHTML = '<div class="grid">' + pg.records.map(itemCardHTML).join('') + '</div>';
+      el.innerHTML = '<div class="grid">' + pg.records.map(itemCardHTML).join('') + '</div>' + paginationHTML(pg);
+      $$('.pagination button[data-page]', el).forEach(function (b) {
+        b.addEventListener('click', function () {
+          var p = Number(b.getAttribute('data-page')) || 1;
+          location.hash = '#/favorites' + (p > 1 ? '?page=' + p : '');
+        });
+      });
     }).catch(function (err) {
       if (CS.handleAuthError(err)) return;
       var el = $('#favList');
@@ -2189,10 +2254,10 @@
       var wrap = $('#authFormWrap');
       if (mode === 'login') {
         wrap.innerHTML =
-          '<h1>欢迎回来</h1><p class="sub">用用户名或手机号登录，继续逛校园闲置。</p>' +
+          '<h1>欢迎回来</h1><p class="sub">用昵称或学号登录，继续逛校园闲置。</p>' +
           '<form id="loginForm" novalidate>' +
-            '<div class="field"><label>账号</label><input class="input" id="lAccount" placeholder="用户名 / 手机号" autocomplete="username" /></div>' +
-            '<div class="field"><label>密码</label><input class="input" id="lPassword" type="password" placeholder="8-32 位密码" autocomplete="current-password" /></div>' +
+            '<div class="field"><label>账号</label><input class="input" id="lAccount" placeholder="昵称 / 学号" autocomplete="username" /></div>' +
+            '<div class="field"><label>密码</label><input class="input" id="lPassword" type="password" placeholder="请输入密码" autocomplete="current-password" /></div>' +
             '<button class="btn btn-primary btn-block btn-lg" type="submit">登录</button>' +
           '</form>' +
           '<div class="auth-hint">未注册？切换到「注册」，30 秒创建账号。</div>';
@@ -2200,8 +2265,8 @@
           e.preventDefault();
           var account = $('#lAccount').value.trim();
           var password = $('#lPassword').value;
-          if (!account) return toast('请输入账号', 'err');
-          if (password.length < 8) return toast('密码至少 8 位', 'err');
+          if (!account) return toast('请输入昵称或学号', 'err');
+          if (!password) return toast('请输入密码', 'err');
           CS.api('POST', '/auth/login', { body: { studentNo: account, nickname: account, passwordHash: password } }).then(function (auth) {
             CS.session.set(auth);
             wsConnect();

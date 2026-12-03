@@ -25,13 +25,6 @@ public interface ReportMapper extends BaseMapper<Report> {
     List<ReportVo> getReportVoList(@Param("reportIds") List<Long> reportIds);
 
     /**
-     * 根据举报目标类型列表获取举报标题列表
-     * @param targetTypeList
-     * @return
-     */
-    List<String> getReportTitleList(@Param("targetTypeList") List<String> targetTypeList);
-
-    /**
      * 管理端：根据举报 ID 列表，联表查出举报人昵称与目标标题
      * @param reportIds
      * @return

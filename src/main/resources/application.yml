@@ -63,16 +63,10 @@ campusswap:
     secret: ${JWT_SECRET}
     # JWT 自身硬上限；实际登录态有效期由 Redis 白名单 TOKEN_TIME(60 分钟) 控制，每次请求滑动续期
     expire-days: 7
-  upload:
-    # 图片上传根目录，按 /commodities/yyyy/MM/dd/uuid.jpg 分目录存储
-    dir: ./uploads
-    allowed-types: jpg,jpeg,png,webp
-    max-size-mb: 5
-  campus:
-    # 部署学校的名称与校园邮箱后缀（用于学籍校验）；换学校时改这里或改为配置注入
-    name: 赣南师范大学科技学院
-    email-domain: "@gny.edu.cn"
+  websocket:
+    # 允许建立 WebSocket 的来源白名单，多个用逗号分隔（支持通配）；生产改为实际前端域名
+    allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}
 
 logging:
   level:
-    com.campusswap: debug
+    com.campusswap: info

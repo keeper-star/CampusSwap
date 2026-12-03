@@ -157,8 +157,8 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
         if(!userId.equals(notification.getUserId())){
             return Result.fail("您没有权限操作该通知");
         }
-        notification.setDeleted(true);
-        this.updateById(notification);
+        // 逻辑删除：@TableLogic 字段会被 updateById 忽略，必须走 removeById
+        this.removeById(notificationId);
         return Result.ok();
     }
 }

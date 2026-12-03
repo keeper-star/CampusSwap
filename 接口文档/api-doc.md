@@ -1,9 +1,26 @@
 # CampusSwap 校园二手交易平台 接口文档
 
-> 版本：v3.2（黑马点评风格统一模板）
+> 版本：v3.3（2026-12-03 全量代码对齐）
 > 事实来源：后端 `src/main/java/com/campusswap/`（Controller 映射、DTO、VO、Entity、Service 实现、Mapper XML）与前端 `nginx-config/campusswap-frontend/assets/js/app.js`、`api.js` 实际读取的字段。
 > 覆盖：50 个接口，均有对应后端实现（示例基于真实代码结构）；站内通知模块（第九节）已接入真实接口与 WebSocket 实时推送。
 > 注意：「已实现」指接口存在且可调用，不代表行为无差异——附录 C 列出了已知的行为差异与待修项，联调 / 验收时请一并对照。
+
+## 变更记录
+
+### v3.3（2026-12-03）
+
+- **商品状态机收紧**：`PATCH /commodities/{id}/status` 仅允许卖家在 `ON_SALE ↔ OFF_SHELF` 之间切换；`SOLD` 只能由确认收货/系统任务写入，`PENDING_REVIEW / REJECTED` 只能由审核流转；未传 `status` 返回参数提示（不再 NPE）。重新上架刷新 `expire_at = now + 60 天`。
+- **商品过期**：审核通过写 `expire_at = now + 60 天`；新增 `ItemExpireTask` 每小时把到期商品置为 `EXPIRED` 并清理商品/我的商品/收藏缓存；商品列表与下单均校验过期。
+- **商品详情可见性**：非卖家访问 `PENDING_REVIEW / REJECTED / OFF_SHELF / EXPIRED` 商品统一返回“商品不存在”。
+- **编辑商品**：改为先校验后写入，状态重置 `PENDING_REVIEW` 并清空 `publishedAt / expireAt`；新增图片必须属于 `uploads/{userId}/`，图片 1~9 张，标题/描述/地点长度受限；旧图只删本人目录下的文件。
+- **上传接口**：对象名改为 `uploads/{userId}/<uuid>.<ext>`，新增 5MB + `Content-Type` + 文件头魔数三重校验。
+- **收藏列表**：返回 `status` 与真实 `createdAt`，分页默认 1/10，只返回 `ON_SALE / RESERVED / SOLD` 商品。
+- **登录/注册**：登录改为“先学号后昵称”两次精确查询（去掉 `OR ... one()`）；连续失败 5 次锁定 15 分钟；登录成功写 `last_login_at`，登出不再写库；注册加事务与长度校验。
+- **评价**：带 `@Transactional`，写前校验被评价人，同一订单同一评价人禁止重复，`tags` 为空写 `NULL`，匿名评价脱敏，评分均值 `HALF_UP` 并清用户缓存。
+- **创建订单**：写入 `active_flag = 1`，捕获唯一索引冲突返回“商品已被预定”；下单前校验商品未过期。
+- **通知**：删除通知改为逻辑删除（`removeById`）；`ORDER_CONFIRMED` 通知点击跳转买家订单。
+- **WebSocket**：来源改为可配置白名单（`WS_ALLOWED_ORIGINS`，默认 `http://localhost:*,http://127.0.0.1:*`），支持同一账号多端在线，跨实例通过 Redis Pub/Sub 广播；封禁立即断开连接。
+- **参数校验/异常**：发布商品、评价、举报、注册接口启用 `@Valid`；新增参数校验、请求体解析、缺参、约束冲突等异常的统一响应。
 
 ## 目录
 
@@ -74,7 +91,10 @@ Authorization: Bearer <token>
 | 业务成功 | 200 | 标准 Result，`success: true` |
 | 业务失败 | 200 | 标准 Result，`success: false` + `errorMsg` |
 | 未登录访问受保护接口 | 401 | `{"success":false,"errorMsg":"请先登录","data":null,"total":null}` |
-| 缺少必填 Query 参数 | 400 | Spring Boot 默认错误体（`timestamp/status/error/path`），无 `success` 字段 |
+| 缺少必填 Query 参数 | 200 | `{"success":false,"errorMsg":"缺少必填参数: xxx",...}` |
+| `@Valid` 参数校验失败 | 200 | `{"success":false,"errorMsg":"<字段提示>",...}`，多个错误用「；」拼接 |
+| 请求体 JSON 解析失败 / 缺请求体 | 200 | `{"success":false,"errorMsg":"请求体格式错误",...}` |
+| 数据库唯一索引/约束冲突 | 200 | `{"success":false,"errorMsg":"数据冲突，请稍后重试",...}` |
 | 路径不存在 / 方法不支持 | 404 / 405 | Spring Boot 默认错误体，无 `success` 字段 |
 | 参数类型不匹配 | 200 | `{"success":false,"errorMsg":"参数类型错误: 参数名",...}` |
 | 未捕获运行时异常 | 200 | `{"success":false,"errorMsg":"服务器异常",...}` |
@@ -83,9 +103,9 @@ Authorization: Bearer <token>
 
 ### 5. 分页与排序
 
-- Query 参数固定为 `page`（从 1 开始）与 `size`。
+- Query 参数固定为 `page`（从 1 开始）与 `size`；`/users/me/commodities` 与 `/users/me/favorites` 的默认值为 `page=1`、`size=10`。
 - 分页接口的 `data` 是**当前页数组**，`total` 在**响应顶层**，不是 `{records, total}` 包装。
-- 例外：`GET /users/me/favorites` 的 `total` 为 `null`，前端以 `data.length` 兜底。
+- 商品列表、我的商品、收藏列表的 `total` 均为 PageHelper 统计的真实总数。
 - 商品列表排序：`sort = price_asc` 价格升序、`price_desc` 价格降序、`hot` 按浏览量降序，其它值按创建时间倒序。
 
 ### 6. 字段与类型约定
@@ -219,14 +239,22 @@ Body（`application/json`）：
 | --- | --- | --- |
 | false | 昵称或学号不能为空 | `studentNo` 与 `nickname` 都为空 |
 | false | 用户不存在,请先注册账号 | 两个条件均查不到用户 |
-| false | 密码错误,请重新输入 | 密码与库中不一致 |
+| false | 密码错误,请重新输入 | 密码与库中不一致（累计失败次数 +1） |
+| false | 密码错误次数过多，账号已锁定，请 15 分钟后再试 | `locked_until > now`，处于锁定窗口内 |
+| false | 密码错误次数过多，账号锁定 15 分钟 | 本次失败使连续失败次数达到 5 次，写入锁定时间 |
+| false | 账号已被封禁，请联系管理员 | `status = BANNED` |
+| false | 账号已注销 | `status = DELETED` |
+| false | 学号长度不能超过 20 位 / 昵称长度不能超过 20 个字符 / 密码长度不合法 | 字段超长，被 `@Valid` 拦截 |
 
 **备注**
 
-- 先查 Redis（`login:user:nick:<昵称>`、`login:user:no:<学号>`），未命中再查 `user` 表。
+- 先查 Redis（`login:user:nick:<昵称>`、`login:user:no:<学号>`），未命中再查 `user` 表：**先按学号精确查询，未命中再按昵称查询**（不再使用 `OR ... one()`，避免多结果抛异常）。
 - 密码使用 BCrypt 校验：注册时即以 BCrypt 哈希写入 `password_hash`；历史上遗留的明文账号在首次成功登录时会透明升级为 BCrypt。
 - 密码校验通过后，会**以数据库记录为准**检查 `status`：`BANNED` / `DELETED` 拒绝登录（Redis 用户缓存可能仍是封禁前的 `ACTIVE`，不能用缓存判断）。封禁时后端还会撤销该用户全部 JWT 白名单并断开在线 WebSocket，实现即时下线。
+- **连续登录失败 5 次锁定 15 分钟**：失败时 `login_fail_count` 原子递增，达到阈值写入 `locked_until = now + 15min` 并把计数归零；登录成功时清空失败计数与锁定时间，同时写入 `last_login_at`。
+- 登录成功后先失效旧缓存，再缓存数据库中的最新用户对象（避免昵称/学号索引指向旧数据）。
 - 响应中的 `token` 为 JWT 三段式字符串（`header.payload.signature`）；payload 里的 `jti` 是 32 位 hex，仅作为白名单键名，**不是登录 token 本身**。上文示例为结构示意，非有效签名。
+- 登出（1.3）只删除 Redis 用户缓存与 JWT 白名单，**不再写库更新最后登录时间**。
 
 ### 1.2 用户注册
 
@@ -244,10 +272,10 @@ Body（`application/json`）：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| studentNo | string | 是 | 学号，全局唯一；前端作为「用户名」 |
-| nickname | string | 是 | 昵称，全局唯一 |
+| studentNo | string | 是 | 学号，全局唯一；≤20 位；前端作为「用户名」 |
+| nickname | string | 是 | 昵称，全局唯一；≤20 个字符 |
 | phone | string | 否 | 手机号 |
-| passwordHash | string | 是 | 注册密码原文；后端用 BCrypt 加密后写入 `password_hash`，不会明文入库 |
+| passwordHash | string | 是 | 注册密码原文，长度 8~32；后端用 BCrypt 加密后写入 `password_hash`，不会明文入库 |
 | campus | string | 否 | 校区 |
 
 **响应示例**
@@ -295,9 +323,13 @@ Body（`application/json`）：
 | --- | --- | --- |
 | false | 学号已被注册 | `student_no` 已存在 |
 | false | 昵称已被使用 | `nickname` 已存在 |
+| false | 学号、昵称、密码不能为空 | 三个必填字段任一为空（`@Valid` 也会先行拦截并返回下面三条具体文案） |
+| false | 学号不能为空 / 昵称不能为空 / 密码不能为空 | `@Valid` 校验失败 |
+| false | 学号长度不能超过 20 位 / 昵称长度不能超过 20 个字符 / 密码长度需为 8~32 位 | 长度不合法 |
 
 **备注**
 
+- 注册方法带 `@Transactional`，写用户与后续缓存步骤出现异常会整体回滚。
 - 不校验手机号格式，不校验邮箱验证码；`email` 字段未使用。
 - 注册成功后同时写入 Redis 用户缓存与 token。
 
@@ -789,7 +821,7 @@ Query：
 | data[].violationCount | integer | 违规次数 |
 | data[].rejectReason | string | 审核驳回/下架原因 |
 | data[].publishedAt | string | 首次上架时间 |
-| data[].expireAt | string | 过期时间（发布后 60 天） |
+| data[].expireAt | string | 过期时间（审核通过/重新上架后 60 天；到期由定时任务下架） |
 | data[].soldAt | string | 售出时间 |
 | data[].deleted | boolean | 逻辑删除标记，列表恒为 `false` |
 | data[].createdAt | string | 创建时间 |
@@ -804,9 +836,10 @@ Query：
 
 **备注**
 
-- 只返回 `deleted = 0 AND status = 'ON_SALE'` 的商品。
+- 只返回 `deleted = 0 AND status = 'ON_SALE' AND (expire_at IS NULL OR expire_at > now())` 的商品（已过期但定时任务尚未处理时也不会出现在列表里）。
 - 图片与卖家信息均为批量查询，无 N+1 问题。
 - `condition` 字段在 SQL 中已加反引号，成色筛选可正常执行。
+- 列表结果由 PageHelper 分页，`total` 为真实总数。
 
 ### 2.3 商品详情
 
@@ -917,16 +950,13 @@ Header（可选）：
 
 | success | errorMsg | 触发条件 |
 | --- | --- | --- |
-| false | 商品不存在 | 商品不存在或 `deleted = 1` |
+| false | 商品不存在 | 商品不存在、`deleted = 1`，或**当前用户不是卖家且商品状态不是 `ON_SALE / RESERVED / SOLD`** |
 
 **备注**
 
 - 白名单接口，可匿名访问。
-- 缓存：Redis `commodity:<id>`，30 分钟；收藏、编辑、删除、上下架会主动清理。
-- **不返回** `categoryName` 与 `activeOrderId`，前端读取这两个字段会得到 `undefined`（见附录 C）。
-
-**注意**
-
+- 缓存：Redis `commodity:<id>`，30 分钟；收藏、编辑、删除、上下架、过期下架会主动清理。
+- **可见性**：卖家本人可查看自己任意状态的商品（含待审核、驳回）；其他用户与匿名请求只能看到 `ON_SALE / RESERVED / SOLD`，其余状态统一返回“商品不存在”，避免按 id 探测待审核/驳回商品及驳回原因。
 - `categoryName`、`activeOrderId` 是 `Item` 上 `@TableField(exist=false)` 的字段，**商品详情缓存中不包含这两个值**，每次请求实时查询后填充，避免订单状态变化导致缓存不一致。
 
 ### 2.4 发布商品
@@ -1032,14 +1062,19 @@ Body（`application/json`）：
 | success | errorMsg | 触发条件 |
 | --- | --- | --- |
 | false | 请先登录 | 未携带 token（HTTP 401） |
-| false | 至少上传一张图片 | `images` 为空 |
+| false | 至少上传一张图片 | `images` 为空（`@Valid` 与 service 双重校验） |
 | false | 请上传商品封面 | `images[0]` 为空串 |
 | false | 请选择商品分类 | `categoryId` 为空或分类不存在 |
 | false | 商品分类格式错误 | `categoryId` 不是数字 |
+| false | 商品标题不能为空 / 售价不能为空 / 请选择商品分类 | `@Valid` 必填校验失败 |
+| false | 商品标题不能超过 40 个字符 / 商品描述不能超过 1000 个字符 | `@Valid` 长度校验失败 |
+| false | 最多上传 9 张图片 | `images.size() > 9` |
+| false | 请求体格式错误 | JSON 无法解析（`HttpMessageNotReadableException`） |
 
 **备注**
 
-- 商品落库后状态为 `PENDING_REVIEW`（先审后发），需管理员审核通过（§8.2）才置 `ON_SALE` 上架展示。
+- 商品落库后状态为 `PENDING_REVIEW`（先审后发），需管理员审核通过（§8.2）才置 `ON_SALE` 上架展示；审核通过时写入 `publishedAt = now`、`expireAt = now + 60 天`。
+- 图片必须通过 §6.1 上传，地址形如 `https://<bucket>.<endpoint>/uploads/{userId}/<uuid>.<ext>`。
 - 事务提交后清理「我的商品」缓存；因商品尚未上架，不写入商品详情缓存（审核通过后由 8.2 写入）。
 - 响应 `id` 为真实商品 ID。
 
@@ -1075,16 +1110,16 @@ Body（`application/json`）：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| title | string | 否 | 标题，为空则不更新 |
-| description | string | 否 | 描述 |
+| title | string | 否 | 标题，为空则不更新；最长 40 字符 |
+| description | string | 否 | 描述，最长 1000 字符 |
 | price | number | 否 | 售价 |
 | originalPrice | number | 否 | 原价 |
 | categoryId | string | 否 | 分类 ID |
 | condition | string | 否 | 成色 |
 | campus | string | 否 | 校区 |
 | tradeMode | string | 否 | 交付方式 |
-| location | string | 否 | 交付地点 |
-| images | string[] | 是 | 新图片数组，至少 1 张，全量替换旧图 |
+| location | string | 否 | 交付地点，最长 100 字符 |
+| images | string[] | 是 | 新图片数组，1~9 张，全量替换旧图；新增图片必须是当前用户上传目录 `uploads/{userId}/` 下的文件，沿用旧图不校验 |
 
 **响应示例**
 
@@ -1121,11 +1156,20 @@ Body（`application/json`）：
 | false | 请先登录 | 未携带 token（HTTP 401） |
 | false | 商品不存在 | 商品 ID 查不到 |
 | false | 无权限更新 | 当前用户不是卖家 |
-| false | 至少上传一张图片 | `images` 为空（此时商品字段已更新，但图片未替换） |
+| false | 商品交易中或已售出，暂不能编辑 | 商品状态为 `RESERVED` / `SOLD` |
+| false | 至少上传一张图片 | `images` 为空 |
+| false | 最多上传 9 张图片 | `images.size() > 9` |
+| false | 商品标题不能超过 40 个字符 / 商品描述不能超过 1000 个字符 / 交付地点不能超过 100 个字符 | 字段超长 |
+| false | 图片地址不能为空 | `images` 中存在空字符串 |
+| false | 图片地址不合法，请重新上传 | 新增图片不属于 `uploads/{userId}/` 目录 |
 
 **备注**
 
-- 事务提交后会删除旧 OSS 图片，并清理 `commodity:<id>`、我的商品与分类列表缓存。
+- 支持**部分字段更新**：未传或传空串的字段不会写入；该接口不做 DTO 全量校验，必填与长度由 service 校验兜底。
+- **所有校验都在写库之前完成**，校验失败不会产生任何写入，也不会删除旧图。
+- **编辑成功后商品状态重置为 `PENDING_REVIEW`（重新审核）**，同时清空 `publishedAt` / `expireAt`；审核通过（8.2）后才重新上架并写入新的过期时间。
+- 事务提交后只删除“本次编辑移除、且属于本人上传目录”的旧 OSS 图片；历史 `uploads/` 目录下无归属的旧图跳过不删。
+- 清理 `commodity:<id>` 与我的商品列表缓存。
 - 响应 VO 只回显 5 个字段，前端编辑后不使用该响应渲染详情。
 
 ### 2.6 修改商品上下架状态
@@ -1156,7 +1200,7 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| status | string | 是 | `ON_SALE` / `OFF_SHELF` / `SOLD` |
+| status | string | 是 | 仅允许 `ON_SALE` / `OFF_SHELF`（`SOLD`、`PENDING_REVIEW`、`RESERVED` 等由系统流转） |
 
 **响应示例**
 
@@ -1185,13 +1229,16 @@ Query：
 | false | 请先登录 | 未携带 token（HTTP 401） |
 | false | 商品不存在 | 商品 ID 查不到 |
 | false | 无权限更新状态 | 当前用户不是卖家 |
-| false | 状态值无效，可选：ON_SALE / OFF_SHELF / SOLD | 传入其它值 |
-| false | 服务器异常 | **未传 `status`**（`switch(null)` 触发 NPE） |
+| false | 状态值不能为空 | 未传 `status`（Controller 拦截） |
+| false | 状态值无效，仅支持 ON_SALE / OFF_SHELF | 传入 `SOLD` 或其它值 |
+| false | 当前状态不允许上下架操作 | 商品当前状态不是 `ON_SALE` / `OFF_SHELF`（如待审核、交易中、已售出、已驳回） |
 
 **备注**
 
-- `status` 必须放在 Query，不能放在 JSON body，否则后端拿到 `null`。
-- 更新成功后清理商品缓存与列表缓存。
+- `status` 必须放在 Query，不能放在 JSON body，否则后端拿到 `null` 并返回“状态值不能为空”。
+- **状态机**：仅允许卖家执行 `ON_SALE ↔ OFF_SHELF`；`SOLD` 只能由确认收货（3.6）或系统任务写入，`PENDING_REVIEW / REJECTED` 只能由审核流转。
+- 重新上架（`OFF_SHELF → ON_SALE`）时刷新 `expireAt = now + 60 天`；`publishedAt` 为空时才补写，保留首次上架时间语义。
+- 更新成功后清理商品缓存与我的商品列表缓存。
 
 ### 2.7 删除商品
 
@@ -1273,9 +1320,9 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| status | string | 否 | 商品状态过滤，空串表示全部 |
-| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
-| size | integer | 否 | 每页条数，Controller 默认 50 |
+| status | string | 否 | 商品状态过滤，空串表示全部；常用值：`PENDING_REVIEW` / `ON_SALE` / `RESERVED` / `OFF_SHELF` / `REJECTED` / `EXPIRED` / `SOLD` |
+| page | integer | 否 | 页码，默认 1 |
+| size | integer | 否 | 每页条数，默认 10（前端固定传 10） |
 
 **响应示例**
 
@@ -1459,6 +1506,7 @@ Path：
 
 - 曾经取消收藏的记录会被「复活」（`deleted` 置 0），不新增行。
 - 仅状态真正翻转时才会 `favorite_count + 1`。
+- 事务提交后写收藏标记 `favorite:{userId}:{itemId} = 1`（30 分钟），清理商品详情缓存，并清理该用户的收藏列表缓存（`favorite:{userId}:p*`），保证新收藏立即出现在列表。
 
 ### 2.10 取消收藏
 
@@ -1515,7 +1563,7 @@ Path：
 
 **备注**
 
-- 取消后清理该用户所有收藏标记与收藏列表缓存，并清理商品缓存。
+- 取消后把该商品的收藏标记置为 `favorite:{userId}:{itemId} = 0`（30 分钟），清理商品缓存，并清理该用户的收藏列表缓存（`favorite:{userId}:p*`）。
 
 ### 2.11 我的收藏列表
 
@@ -1539,8 +1587,8 @@ Query：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| page | integer | 是 | 页码；@RequestParam 未设默认值，不传返回 HTTP 400 |
-| size | integer | 是 | 每页条数；未设默认值，必须传（service 内空值兜底 10） |
+| page | integer | 否 | 页码，默认 1 |
+| size | integer | 否 | 每页条数，默认 10 |
 
 **响应示例**
 
@@ -1555,10 +1603,11 @@ Query：
       "price": 2199.00,
       "originalPrice": 4399.00,
       "condition": "LIKE_NEW",
+      "status": "ON_SALE",
       "tradeMode": "MEETUP",
       "campus": "紫金港校区",
-      "coverUrl": "https://campus-swap-26dyq.oss-cn-beijing.aliyuncs.com/uploads/a1.jpg",
-      "createdAt": null,
+      "coverUrl": "https://campus-swap-26dyq.oss-cn-beijing.aliyuncs.com/uploads/1/a1.jpg",
+      "createdAt": "2026-11-20T10:00:00",
       "nickname": "小满",
       "sellerNickname": "小满",
       "favoriteCount": 6
@@ -1591,10 +1640,11 @@ Query：
 | data[].price | number | 售价 |
 | data[].originalPrice | number | 原价 |
 | data[].condition | string | 成色 |
+| data[].status | string | 商品状态：`ON_SALE` / `RESERVED` / `SOLD` |
 | data[].tradeMode | string | 交付方式 |
 | data[].campus | string | 校区 |
 | data[].coverUrl | string | 封面图 |
-| data[].createdAt | null | SQL 未查询该列，**恒为 `null`** |
+| data[].createdAt | string | 商品发布时间（取自 `item.created_at`） |
 | data[].nickname | string | 卖家昵称（兼容字段，与 `sellerNickname` 同值） |
 | data[].sellerNickname | string | 卖家昵称（新增标准字段） |
 | data[].favoriteCount | integer | 商品收藏数 |
@@ -1608,14 +1658,15 @@ Query：
 
 **备注**
 
-- 未使用 PageHelper 的 total，前端只能以 `data.length` 兜底，分页不可靠（见附录 C）。
-- 无 `status`、`images`、`sellerId` 字段，前端卡片按成色替代状态标签。
+- 使用 PageHelper 分页，`total` 为真实收藏总数；列表以 `{records, total}` 形式缓存 30 分钟（key: `favorite:{userId}:p{page}:s{size}`）。
+- **只返回状态为 `ON_SALE / RESERVED / SOLD` 的商品**：已下架、待审核、已驳回、已过期的商品不会出现在收藏列表（详情接口同样不可见）。
+- 收藏、取消收藏、商品删除、商品过期下架都会主动清理该用户的收藏列表缓存。
 
 **注意**
 
-- `sellerNickname` 为本轮新增的标准字段，`nickname` 作为旧字段保留，两者取值相同；前端 `it.sellerNickname || it.nickname` 兼容读取。
+- `sellerNickname` 与 `nickname` 取值相同，前端按 `it.sellerNickname || it.nickname` 兼容读取。
 - 商品主键仍叫 `itemId`（商品模块叫 `id`），前端 `itemId()` 已兼容 `id`/`itemId`/`commodityId`。
-- `createdAt` 仍为 `null`（SQL 未查询该列）。
+- `createdAt` 为商品发布时间；列表排序按收藏时间（`favorite.created_at DESC`）。
 
 ## 三、订单模块（8 个）
 
@@ -1689,12 +1740,16 @@ Body（`application/json`）：
 | --- | --- | --- |
 | false | 请先登录 | 未携带 token（HTTP 401） |
 | false | 商品不存在 | 商品不存在或状态不是 `ON_SALE` |
+| false | 商品已过期 | `expire_at` 已到期（定时任务尚未下架的时间窗内也会拦） |
 | false | 不能购买自己的商品 | 卖家就是当前用户 |
+| false | 商品已被预定 | 占位 SQL 未更新到行（并发/已被他人下单），或 `active_flag` 唯一索引冲突 |
 
 **备注**
 
-- 下单成功后商品 `status` 置为 `RESERVED`，订单进入 30 分钟支付窗口。
-- 未支付订单由定时任务每 10 分钟扫描并自动取消（`CANCELLED`），商品恢复 `ON_SALE`。
+- 下单成功后商品 `status` 置为 `RESERVED`，订单写入 `active_flag = 1`，订单进入 30 分钟支付窗口；`active_flag` 配合唯一索引保证同一商品同时只有一条进行中订单。
+- 并发下若唯一索引冲突，事务会回滚并返回“商品已被预定”，商品不会停留在无订单的 `RESERVED` 状态。
+- 未支付订单由定时任务每 10 分钟扫描并自动取消（`CANCELLED`、`active_flag = NULL`），商品恢复 `ON_SALE`。
+- 取消 / 拒绝 / 确认收货 / 超时任务都会清空 `active_flag`，订单进入终态后不再占用商品。
 
 **注意**
 
@@ -2811,8 +2866,8 @@ Body（`application/json`）：
 | data.orderId | integer | 订单 ID |
 | data.itemId | integer | 商品 ID（冗余，便于商品页聚合） |
 | data.reviewerId | integer | 评价人 ID |
-| data.reviewerNickname | string | 评价人昵称；当前实现未做匿名脱敏，`anonymous = true` 时仍返回真实昵称 |
-| data.reviewerAvatar | string | 评价人头像；当前实现未做匿名脱敏 |
+| data.reviewerNickname | string | 评价人昵称；`anonymous = true` 时固定返回 `"匿名用户"` |
+| data.reviewerAvatar | string | 评价人头像；`anonymous = true` 时为 `null` |
 | data.revieweeId | integer | 被评价人 ID |
 | data.role | string | `BUYER_TO_SELLER` / `SELLER_TO_BUYER` |
 | data.rating | integer | 星级 1~5 |
@@ -2832,12 +2887,18 @@ Body（`application/json`）：
 | false | 订单状态错误 | 订单状态不是 `COMPLETED` |
 | false | 无权限查看该订单的评价 | 当前用户不是买卖双方 |
 | false | 订单 ID 为空 | 路径参数 `orderId` 缺失 |
-| false | 评分必须在 1 到 5 之间 | `rating` 为空或不在 1~5 |
+| false | 被评价用户不存在 | 对方账号已被删除或查不到 |
+| false | 您已评价过该订单 | 同一 `orderId + reviewerId` 已有未删除的评价 |
+| false | 评分不能为空 / 评分必须在 1 到 5 之间 | `rating` 缺失或越界（`@Valid` 校验） |
+| false | 评价内容不能超过 500 个字符 / 标签最多 10 个 | 字段超长 |
 
 **备注**
 
-- 同一订单买卖双方各提交一条评价，用 `role` 区分方向；当前实现未做重复提交校验，同一用户对同一订单可重复提交（见附录 C）。
-- 评价写入后应更新被评价人的 `rating_avg`、`rating_count`。
+- 方法带 `@Transactional`：评价写入与 `rating_avg / rating_count` 更新在同一事务内。
+- **重复提交**：同一订单同一评价人只允许一条评价，重复提交返回“您已评价过该订单”。
+- `tags` 为空时库中写 `NULL`（不再写字符串 `"null"`），读取时统一转成空数组。
+- 评分均值保留 1 位小数，使用 `RoundingMode.HALF_UP`；更新后清理被评价人的用户缓存（`login:user:*`、nick、no 三类 key）。
+- `anonymous = true` 的提交响应与列表响应都会隐藏真实昵称与头像。
 
 ### 5.2 查看订单评价
 
@@ -3090,7 +3151,7 @@ Body（`multipart/form-data`）：
 
 | 参数名 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
-| file | file | 是 | 图片文件，单文件上限 5MB |
+| file | file | 是 | 图片文件；上限 5MB；仅允许 `jpg / jpeg / png / webp` |
 
 **响应示例**
 
@@ -3099,7 +3160,7 @@ Body（`multipart/form-data`）：
   "success": true,
   "errorMsg": null,
   "data": {
-    "url": "https://campus-swap-26dyq.oss-cn-beijing.aliyuncs.com/uploads/7f3c1a2b9d8e4f60a1b2c3d4e5f60718.jpg"
+    "url": "https://campus-swap-26dyq.oss-cn-beijing.aliyuncs.com/uploads/3/7f3c1a2b9d8e4f60a1b2c3d4e5f60718.jpg"
   },
   "total": null
 }
@@ -3117,11 +3178,14 @@ Body（`multipart/form-data`）：
 | success | errorMsg | 触发条件 |
 | --- | --- | --- |
 | false | 请先登录 | 未携带 token（HTTP 401） |
-| false | 服务器异常 | 文件超过 5MB、OSS 上传失败等未捕获异常 |
+| false | 仅支持 5MB 以内的 jpg/jpeg/png/webp 图片 | 文件为空、超过 5MB、`Content-Type` 不是 `image/*`，或文件头魔数不是 JPEG/PNG/WEBP |
+| false | 服务器异常 | OSS 上传失败等未捕获异常 |
 
 **备注**
 
-- 对象名为 `uploads/<uuid>.<ext>`，`Content-Type` 按真实文件类型设置。
+- 对象名为 `uploads/{userId}/<uuid>.<ext>`，按用户分目录，便于编辑/删除时校验归属；`Content-Type` 按真实文件类型设置。
+- 上传前做**大小 + Content-Type + 文件头魔数**三重校验，伪造扩展名无法上传。
+- 商品编辑（§2.5）只接受本人目录下的新图；删除商品/替换图片时也只删本人目录下的文件。
 - bucket `campus-swap-26dyq`，地域 `cn-beijing`。
 
 ## 七、举报模块（2 个）
@@ -3433,7 +3497,8 @@ Body（`application/json`）：
 
 **备注**
 
-- 通过后商品置 `ON_SALE` 并回填 `published_at`，事务提交后写入商品详情缓存；驳回后置 `REJECTED` 并记录原因、删除可能存在的缓存。
+- 通过后商品置 `ON_SALE`，回填 `published_at = now`、`expire_at = now + 60 天`，事务提交后写入商品详情缓存；驳回后置 `REJECTED` 并记录原因、删除可能存在的缓存。
+- 商品到期后由 `ItemExpireTask`（每小时）置为 `EXPIRED` 并清理商品/我的商品/收藏列表缓存。
 - 两种情况下均清理卖家「我的商品」缓存，使状态变化即时可见。
 - 操作写入管理审计日志。
 
@@ -4160,13 +4225,16 @@ Path：
 
 | 值 | 含义 | 前端文案 |
 | --- | --- | --- |
-| `PENDING_REVIEW` | 待审核（发布即写入，先审后发） | 待审核 |
-| `ON_SALE` | 在售 | 在售 |
-| `RESERVED` | 已下单锁定 | — |
-| `SOLD` | 已售出 | 已售出 |
-| `OFF_SHELF` | 已下架 | 已下架 |
+| `PENDING_REVIEW` | 待审核（发布/编辑后写入，先审后发） | 待审核 |
+| `ON_SALE` | 在售（审核通过或卖家重新上架） | 在售 |
+| `RESERVED` | 已下单锁定 | 交易中 |
+| `SOLD` | 已售出（确认收货/系统自动确认写入） | 已售出 |
+| `OFF_SHELF` | 已下架（卖家主动下架或系统过期下架） | 已下架 |
 | `REJECTED` | 审核驳回（8.2 写入） | 已驳回 |
-| `EXPIRED` / `BANNED` / `DELETED` | 过期/封禁/删除（当前未写入） | — |
+| `EXPIRED` | 已过期（上架满 60 天，`ItemExpireTask` 每小时扫描写入） | 已过期 |
+| `BANNED` / `DELETED` | 封禁/删除（当前未写入） | — |
+
+**可见性规则**：非卖家只能看到 `ON_SALE / RESERVED / SOLD`；卖家本人可看到自己商品的全部状态。商品列表只返回 `ON_SALE` 且未过期（`expire_at is null or expire_at > now()`）的商品，收藏列表只返回 `ON_SALE / RESERVED / SOLD`。
 
 ### A.3 商品成色
 
@@ -4247,9 +4315,9 @@ Path：
 
 ## 附录 C：遗留问题（代码 bug）
 
-> 2026-11-29 第四轮核对：会话、评价、举报、管理与站内通知模块已全部实现，第四、五、七、八、九章的状态与字段已按真实代码校正。C.1 为已解决项，C.2/C.3 为仍存在的字段差异，C.4 为其他行为/数据问题。
+> 2026-12-03 第五轮核对：商品状态机、过期、上传、收藏、登录注册、评价、下单并发、通知与 WebSocket 已按最新代码校正，C.1 为已解决项，C.4 为仍未修复的行为/数据问题。
 
-### C.1 已解决（本轮代码修复，文档已同步）
+### C.1 已解决（代码修复，文档已同步）
 
 | 原编号 | 问题 | 当前实现 |
 | --- | --- | --- |
@@ -4259,17 +4327,24 @@ Path：
 | C4 | 订单列表无 `completedAt`、`cancelReason` | `OrderPageVo` 已新增并填充 |
 | C5 | 订单详情无平铺 `tradeMode` | 详情已返回 `tradeMode` 与 `commodityId`，前端读取平铺字段 |
 | C6 | 收藏列表 `total` 为 `null` | 已改为 PageHelper 真实总数 |
+| C7 | 收藏列表 `createdAt` 恒为 `null` | SQL 已查询 `i.created_at`，并新增 `status` 字段 |
 | D3 | 收藏列表无 `sellerNickname` | 已新增，`nickname` 保留兼容 |
 | D5 | 发布商品 `id` 恒为 `null` | 已回填真实商品 ID |
 | D6 | 创建订单 `id` 恒为 `null` | 已回填真实订单 ID |
 | D7 | 订单列表元素内冗余 `total` | 已删除，只保留顶层 `total` |
+| O3 | `PATCH /commodities/{id}/status` 未传 `status` 触发 NPE | 返回“状态值不能为空”，且只允许 `ON_SALE ↔ OFF_SHELF` |
+| O7 | 评价可重复提交、匿名未脱敏 | 同订单同评价人禁止重复；`anonymous = true` 返回“匿名用户”+ `null` 头像 |
 | O10 | 订单动作不写通知、不推 WebSocket | 已实现：五类订单动作与两个定时任务均落库通知，事务提交后推送 `NOTIFICATION` 帧 |
+| N1 | 商品永不过期 | 审核通过写 `expire_at = now + 60 天`，`ItemExpireTask` 每小时下架过期商品 |
+| N2 | 非卖家可按 id 查看待审核/驳回商品 | 非卖家仅可见 `ON_SALE / RESERVED / SOLD` |
+| N3 | 收藏列表可能展示已下架/过期商品 | 只返回 `ON_SALE / RESERVED / SOLD`，过期任务同步清收藏列表缓存 |
+| N4 | 上传对象名无用户归属、未校验真实图片 | 改为 `uploads/{userId}/<uuid>.<ext>`，5MB + Content-Type + 魔数校验 |
 
 ### C.2 仍存在的 C 类（前端读取、后端不返回/为空）
 
 | 编号 | 接口 | 前端读取 | 后端实际 | 表现 |
 | --- | --- | --- | --- | --- |
-| C7 | `GET /users/me/favorites` | `it.createdAt` | SQL 未查询该列，恒为 `null` | 收藏卡片不显示发布时间 |
+| — | 暂无 | — | — | — |
 
 ### C.3 仍存在的 D 类（命名差异，未影响功能）
 
@@ -4285,11 +4360,9 @@ Path：
 | --- | --- | --- |
 | O1 | 订单列表 `expireAt = createdAt + 30 分钟` | 与库中 `confirm_deadline`（24 小时）不一致，仅用于支付倒计时 |
 | O2 | 支付后订单为 `AGREED`，商品仍为 `RESERVED` | 与前端「商品将变为已售出」文案不符 |
-| O3 | `PATCH /commodities/{id}/status` 未传 `status` 触发 NPE | 返回「服务器异常」而非参数校验提示 |
 | O4 | `GET /users/{userId}` 返回学号与手机号未脱敏 | 隐私风险 |
 | O5 | `GET /users/me/commodities` 不填充卖家昵称/头像 | 字段存在但恒为 `null`（本人页面无需展示） |
 | O6 | `GET /users/{userId}/reviews` 按 `reviewer_id` 过滤 | 返回的是该用户「发出」的评价，不是「收到」的评价；前端用户主页需按此语义展示 |
-| O7 | 评价提交无重复校验、匿名未脱敏 | 同一用户可对同一订单重复评价；`anonymous = true` 时仍返回真实昵称与头像 |
 | O8 | 发消息不回写会话摘要 | `last_message_at` / `last_message_preview` 停留在建会话时的「您与 xx 的会话」 |
 | O9 | 会话列表无 `ORDER BY` | 按主键顺序返回，最新会话不一定排在最前，需前端自行排序 |
 | O11 | `GET /users/{userId}` 未返回 `rating_avg`、`rating_count` | 前端无法展示平均星级与评价总数，只能显示评价条数 |

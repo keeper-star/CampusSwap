@@ -3,6 +3,7 @@ package com.campusswap.controller;
 import com.campusswap.dto.ReviewDto;
 import com.campusswap.utils.Result;
 import com.campusswap.service.IReviewService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,7 +27,7 @@ public class ReviewController {
      * @return
      */
     @PostMapping("/orders/{orderId}/reviews")
-    public Result submitReview(@PathVariable Long orderId, @RequestBody ReviewDto reviewDto) {
+    public Result submitReview(@PathVariable Long orderId, @Valid @RequestBody ReviewDto reviewDto) {
         return reviewService.submitReview(orderId, reviewDto);
     }
 

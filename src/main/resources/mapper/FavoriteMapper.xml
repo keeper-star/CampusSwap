@@ -3,7 +3,7 @@
 <mapper namespace="com.campusswap.mapper.FavoriteMapper">
     <select id="getFavoriteCommodities" resultType="com.campusswap.vo.FavoriteVo"
             parameterType="java.lang.Long">
-        SELECT f.item_id, i.title, i.price,i.condition,i.original_price,i.created_at,i.trade_mode, i.campus, i.cover_url,
+        SELECT f.item_id, i.title, i.price,i.`condition`,i.original_price,i.created_at,i.trade_mode, i.campus, i.cover_url, i.status,
                u.nickname, u.nickname AS seller_nickname
         FROM favorite f
                  JOIN item i ON f.item_id = i.id
@@ -13,6 +13,8 @@
                 f.user_id = #{userId}
             </if>
             AND f.deleted = false AND i.deleted = 0
+            AND i.status IN ('ON_SALE', 'RESERVED', 'SOLD')
         </where>
+        ORDER BY f.created_at DESC, f.id DESC
     </select>
 </mapper>

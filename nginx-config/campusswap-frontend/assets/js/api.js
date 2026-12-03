@@ -99,7 +99,9 @@
     }
 
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
+    // 支持按请求覆盖超时时间（上传等大文件请求可放宽），默认 8 秒
+    var timeoutMs = Number(opts.timeout) > 0 ? Number(opts.timeout) : 8000;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs) : null;
 
     return fetch(buildUrl(path, opts.query), {
       method: method,

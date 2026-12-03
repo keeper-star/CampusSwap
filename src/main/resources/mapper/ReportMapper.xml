@@ -2,34 +2,40 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusswap.mapper.ReportMapper">
     <select id="getReportVoList" resultType="com.campusswap.vo.ReportVo">
-        select * from report
+        select r.id,
+               r.reporter_id,
+               ru.nickname as reporter_nickname,
+               r.target_type,
+               r.target_id,
+               case when r.target_type = 'ITEM' then i.title
+                    when r.target_type = 'USER' then u.nickname
+                    when r.target_type = 'MESSAGE' then m.content
+               end as target_title,
+               r.reason_type,
+               r.description,
+               r.evidence_urls,
+               r.status,
+               r.handle_action,
+               r.handle_note,
+               r.handled_at,
+               r.created_at
+        from report r
+        left join user ru on r.reporter_id = ru.id
+        left join item i on r.target_id = i.id
+        left join user u on r.target_id = u.id
+        left join message m on r.target_id = m.id
         <where>
             <if test="reportIds != null and reportIds.size() > 0">
-                id in
+                r.id in
                 <foreach item="reportId" collection="reportIds" separator="," open="(" close=")">
                     #{reportId}
                 </foreach>
             </if>
-        </where>
-    </select>
-    <select id="getReportTitleList" resultType="java.lang.String">
-        select
-        case when target_type = 'ITEM' then i.title
-             when target_type = 'USER' then u.nickname
-             when target_type = 'MESSAGE' then m.content
-        end as report_title
-        from report left join item i on report.target_id = i.id
-        left join user u on report.target_id = u.id
-        left join message m on report.target_id = m.id
-        <where>
-            <if test="targetTypeList != null and targetTypeList.size() > 0">
-                target_type in
-                <foreach item="targetType" collection="targetTypeList" separator="," open="(" close=")">
-                    #{targetType}
-                </foreach>
+            <if test="reportIds == null or reportIds.size() == 0">
+                1 = 0
             </if>
         </where>
-
+        order by r.created_at desc, r.id desc
     </select>
 
     <select id="getAdminReportVoList" resultType="com.campusswap.vo.ReportVo">
@@ -62,6 +68,10 @@
                     #{reportId}
                 </foreach>
             </if>
+            <if test="reportIds == null or reportIds.size() == 0">
+                1 = 0
+            </if>
         </where>
+        order by r.created_at asc, r.id asc
     </select>
 </mapper>

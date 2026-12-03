@@ -181,6 +181,10 @@ public class ConversationServiceImpl extends ServiceImpl<ConversationMapper, Con
             Long id = conversation.getId();
             return id;
         }).toList();
+        if (conversationIdList.isEmpty()) {
+            // 没有会话时直接返回空页，避免 Mapper 退化为全表查询
+            return Result.ok(List.of(), conversationPage.getTotal());
+        }
         // 根据会话ID列表获取会话信息
         List<ConversationVo> conversationVoList = conversationMapper.getConversationVoList(userId, conversationIdList);
         Long total = conversationPage.getTotal();

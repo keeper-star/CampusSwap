@@ -15,6 +15,8 @@ public class FavoriteVo {
     private BigDecimal originalPrice;
     @TableField("`condition`")
     private String condition;
+    @Schema(description = "商品状态：ON_SALE/RESERVED/SOLD")
+    private String status;
     @Schema(description = "交付方式：MEETUP 面交 / DELIVERY 校内送达")
     private String tradeMode;
     @Schema(description = "校区")

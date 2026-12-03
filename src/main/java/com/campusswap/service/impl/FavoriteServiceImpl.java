@@ -86,29 +86,14 @@ public class FavoriteServiceImpl extends ServiceImpl<FavoriteMapper, Favorite> i
         afterCommit(() -> {
             // 事务提交后再操作Redis，保证只在DB成功后执行
             stringRedisTemplate.opsForValue().set(FAVORITE_KEY + userId + ":" + commodityId, "1", FAVORITE_TIME, TimeUnit.MINUTES);
-            cleaned(commodityId, userId);
+            // 同步清理商品详情缓存，避免 favoriteCount 读写不一致
+            stringRedisTemplate.delete(COMMODITY_KEY+ commodityId);
+            // 收藏列表已变化，清掉该用户的收藏列表缓存，避免新收藏不出现
+            cleanKeys(FAVORITE_KEY + userId + ":p*");
         });
         return Result.ok();
     }
 
-    /**
-     * 清理商品缓存
-     * @param commodityId
-     * @param userId
-     */
-    private void cleaned(Long commodityId, Long userId) {
-        // 同步清理商品详情缓存，避免 favoriteCount 读写不一致
-        stringRedisTemplate.delete(COMMODITY_KEY+ commodityId);
-        // 同步清理用户收藏列表缓存，避免 favoriteCount 读写不一致
-        HashSet<String> favoriteListKeys = new HashSet<>();
-        stringRedisTemplate.scan(ScanOptions.scanOptions()
-                .match(FAVORITE_KEY + userId + ":*")
-                .build()
-        ).forEachRemaining(favoriteListKeys::add);
-        if (!favoriteListKeys.isEmpty()) {
-            stringRedisTemplate.delete(favoriteListKeys);
-        }
-    }
 
     /**
      * 取消收藏商品
@@ -143,9 +128,28 @@ public class FavoriteServiceImpl extends ServiceImpl<FavoriteMapper, Favorite> i
         afterCommit(()->{
            // 事务提交后再操作Redis，保证只在DB成功后执行
             // 同步清理商品详情缓存，避免 favoriteCount 读写不一致
-            cleaned(commodityId, userId);
+            stringRedisTemplate.delete(COMMODITY_KEY+ commodityId);
+            // 收藏标记置为否定，收藏列表缓存整体失效
+            stringRedisTemplate.opsForValue().set(FAVORITE_KEY + userId + ":" + commodityId, "0", FAVORITE_TIME, TimeUnit.MINUTES);
+            cleanKeys(FAVORITE_KEY + userId + ":p*");
         });
        return Result.ok();
+    }
+
+    /**
+     * 按 pattern 批量清理缓存 key
+     */
+    private void cleanKeys(String pattern) {
+        Set<String> keys = new HashSet<>();
+        try (var cursor = stringRedisTemplate.scan(ScanOptions.scanOptions()
+                .match(pattern)
+                .count(100)
+                .build())) {
+            cursor.forEachRemaining(keys::add);
+        }
+        if (!keys.isEmpty()) {
+            stringRedisTemplate.delete(keys);
+        }
     }
 
     /**

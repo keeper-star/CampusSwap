@@ -106,7 +106,6 @@ public class TradeOrder implements Serializable {
     @Schema(description = "完成时间")
     private LocalDateTime completedAt;
 
-    @TableField(updateStrategy = FieldStrategy.NEVER)
     @Schema(description = "进行中订单标记：1 进行中，NULL 终态；配合唯一索引防重复下单")
     private Integer activeFlag;
 

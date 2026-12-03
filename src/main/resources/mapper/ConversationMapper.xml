@@ -12,12 +12,15 @@
                      c.seller_id = #{userId}
                 then c.buyer_id else c.seller_id end
             left join item i on c.item_id = i.id and i.deleted = 0
-        <if test="conversationIdList != null and conversationIdList.size() > 0">
-            <where>
-                <foreach item="id" collection="conversationIdList" separator="or" open="(" close=")">
-                    c.id = #{id}
+        <where>
+            (c.seller_id = #{userId} or c.buyer_id = #{userId})
+            <if test="conversationIdList != null and conversationIdList.size() > 0">
+                and c.id in
+                <foreach item="id" collection="conversationIdList" separator="," open="(" close=")">
+                    #{id}
                 </foreach>
-            </where>
-        </if>
+            </if>
+        </where>
+        order by c.updated_at desc
     </select>
 </mapper>

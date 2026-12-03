@@ -3,6 +3,7 @@ package com.campusswap.controller;
 import com.campusswap.dto.ReportDto;
 import com.campusswap.utils.Result;
 import com.campusswap.service.IReportService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,7 +27,7 @@ public class ReportController {
      * @return
      */
     @PostMapping("/reports")
-    public Result submitReport(@RequestBody ReportDto reportDto) {
+    public Result submitReport(@Valid @RequestBody ReportDto reportDto) {
         return reportService.submitReport(reportDto);
     }
 

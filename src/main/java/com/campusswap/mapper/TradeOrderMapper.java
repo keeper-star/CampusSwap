@@ -28,12 +28,16 @@ public interface TradeOrderMapper extends BaseMapper<TradeOrder> {
     @Select("select * from trade_order where status = #{pendingSeller} and created_at < #{time}")
     List<TradeOrder> cancelOrder(String pendingSeller, LocalDateTime time);
 
-    int batchCancelOrder(@Param("ids") List<Long> ids, @Param("reason") String reason);
-
     @Select("select * from trade_order where status = #{delivered} and receive_deadline< #{timeout}")
     List<TradeOrder> cancelUnconfirmedOrder(String delivered, LocalDateTime timeout);
 
-    int batchCancelOrderCompleted(@Param("ids") List<Long> orderIds, @Param("reason") String reason);
+    @Update("UPDATE trade_order SET status = 'CANCELLED', cancel_reason = #{reason}, cancel_by = 'SYSTEM', active_flag = NULL " +
+            "WHERE id = #{orderId} AND status = 'PENDING_SELLER'")
+    int systemCancelOrderOptimistic(@Param("orderId") Long orderId, @Param("reason") String reason);
+
+    @Update("UPDATE trade_order SET status = 'COMPLETED', completed_at = NOW(), active_flag = NULL " +
+            "WHERE id = #{orderId} AND status = 'DELIVERED'")
+    int systemConfirmOrderOptimistic(@Param("orderId") Long orderId);
 
     // Optimistic Lock Update 乐观锁更新
     // TradeOrderMapper — 带权限校验的乐观锁
@@ -41,15 +45,15 @@ public interface TradeOrderMapper extends BaseMapper<TradeOrder> {
             "WHERE id = #{orderId} AND status = 'PENDING_SELLER' AND buyer_id = #{userId}")
     int payOrderOptimistic(@Param("orderId") Long orderId, @Param("userId") Long userId);
 
-    @Update("UPDATE trade_order SET status = 'CANCELLED', cancel_reason = #{reason}, cancel_by = 'BUYER' WHERE id = #{orderId} AND status = 'PENDING_SELLER'")
+    @Update("UPDATE trade_order SET status = 'CANCELLED', cancel_reason = #{reason}, cancel_by = 'BUYER', active_flag = NULL WHERE id = #{orderId} AND status = 'PENDING_SELLER'")
     int cancelOrderOptimistic(@Param("orderId") Long orderId, @Param("reason") String reason);
 
     @Update("UPDATE trade_order SET status = 'DELIVERED', receive_deadline = NOW() + INTERVAL 48 HOUR WHERE id = #{orderId} AND status = 'AGREED'")
     int shipOrderOptimistic(@Param("orderId") Long orderId);
 
-    @Update("UPDATE trade_order SET status = 'COMPLETED', completed_at = NOW() WHERE id = #{orderId} AND status = 'DELIVERED'")
+    @Update("UPDATE trade_order SET status = 'COMPLETED', completed_at = NOW(), active_flag = NULL WHERE id = #{orderId} AND status = 'DELIVERED'")
     int confirmOrderOptimistic(@Param("orderId") Long orderId);
 
-    @Update("UPDATE trade_order SET status = 'REJECTED', reject_reason = #{reason}, cancel_by = 'SELLER' WHERE id = #{orderId} AND status = 'AGREED'")
+    @Update("UPDATE trade_order SET status = 'REJECTED', reject_reason = #{reason}, cancel_by = 'SELLER', active_flag = NULL WHERE id = #{orderId} AND status = 'AGREED'")
     int rejectOrderOptimistic(@Param("orderId") Long orderId, @Param("reason") String reason);
 }
