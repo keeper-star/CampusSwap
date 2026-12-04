@@ -39,3 +39,13 @@ images/
 *.key
 *.p12
 id_rsa
+
+# 本地数据库导出（含真实用户手机号/邮箱/密码哈希，禁止入库）
+campus_swap.sql
+*.dump
+
+# 个人材料
+简历/
+
+# Trae 本地工作目录
+.trae/
